@@ -158,7 +158,7 @@ export default function PublicDesignCalendar() {
         <div>
           <span className={styles.kicker}>JADWAL PEMESANAN</span>
           <h1>Kalender ketersediaan</h1>
-          <p>Periksa jadwal pengerjaan dan antrean desain yang telah disetujui untuk ditampilkan kepada publik.</p>
+
         </div>
         <Link href="/jasa-desain/layanan" className={styles.back}><ArrowLeft size={15} /> Pilih layanan</Link>
       </div>
@@ -286,7 +286,7 @@ export default function PublicDesignCalendar() {
           </>
         )}
 
-        <div className={styles.calendarNote}><Info size={14} /><span>Nama klien, jenis desain, dan nama desainer ditampilkan sesuai persetujuan publikasi pada formulir pemesanan.</span></div>
+
       </section>
     </div>
   );
