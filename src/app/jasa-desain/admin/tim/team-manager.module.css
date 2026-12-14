@@ -1,0 +1,17 @@
+/* Local form styles: protect icon spacing from global input padding rules. */
+.iconInput {
+  box-sizing: border-box;
+  padding-left: 40px !important;
+  padding-right: 12px !important;
+}
+
+.fieldIcon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 15px;
+  height: 15px;
+  color: #89968a;
+  pointer-events: none;
+  transform: translateY(-50%);
+}

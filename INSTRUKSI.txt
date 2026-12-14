@@ -1,32 +1,37 @@
-GARMENT PADANG — USERNAME LOGIN UPDATE
+KIKI KREATOR – UPDATE AKUN DESAINER MANUAL
 
-PENTING:
-- Jangan jalankan migrasi dengan --apply.
-- Jangan upload Users.csv atau file exports ke GitHub/chat.
-- Paket ini berisi file pengganti. Salin ke folder proyek dengan mempertahankan struktur folder.
-- Buat backup salinan file lama sebelum menimpa.
-- Folder exports CSV milikmu TIDAK termasuk dalam ZIP ini dan tidak akan tertimpa.
+Paket ini adalah source code lengkap website Creative Platform / Kiki Creator yang diperbarui pada modul Jasa Desain.
 
-File pengganti:
-1. public/index.html
-2. api/garment.js
-3. supabase/migrations/001_initial_schema.sql
-4. scripts/import-legacy-data.mjs
-5. README.md
-6. docs/legacy-audit.md
-7. exports/README.txt
+PERUBAHAN UTAMA
+- Pembuatan akun desainer dilakukan langsung oleh Admin melalui menu Jasa Desain > Tim Desainer.
+- Username dan password dibuat oleh Admin; tidak ada email undangan atau tautan aktivasi.
+- Email tetap dicatat sebagai email pemulihan/kontak akun.
+- Role akun otomatis menjadi designer.
+- Login Jasa Desain menerima username atau email dan password.
+- Login Admin lama melalui email tetap didukung.
+- Kelas Desain dan modul lain tidak diubah dalam patch ini.
 
-Catatan skema:
-001_initial_schema.sql adalah skema awal untuk project Supabase BARU yang belum pernah menjalankan migration sebelumnya.
-Jika schema email-login sebelumnya sudah dijalankan di Supabase, JANGAN jalankan ulang file ini. Buat migration ALTER TABLE terpisah setelah memeriksa kondisi database.
+LANGKAH WAJIB SEBELUM UJI
+1. Buat backup database Supabase terlebih dahulu.
+2. Buka Supabase Dashboard > SQL Editor.
+3. Jalankan migration:
+   supabase/migrations/20261210170000_jasa_design_manual_designer_accounts.sql
+4. Pastikan environment server memiliki NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, dan SUPABASE_SERVICE_ROLE_KEY (atau SUPABASE_SECRET_KEY).
+5. Jangan pernah menaruh service-role key pada variabel NEXT_PUBLIC_* atau kode browser.
+6. Deploy/restart aplikasi dari source code ini.
 
-Setelah file disalin:
-1. node --check .\api\garment.js
-2. node --check .\scripts\import-legacy-data.mjs
-3. npm.cmd run migrate:legacy
+PENGUJIAN
+1. Login Admin Jasa Desain.
+2. Buka menu Tim Desainer.
+3. Buat akun uji dengan email yang belum dipakai akun Supabase lain, username unik, dan password minimal 8 karakter.
+4. Pastikan akun tampil pada daftar sebagai Akun aktif dan username tampil.
+5. Logout, lalu login melalui /jasa-desain/login menggunakan username dan password.
+6. Pastikan pengguna diarahkan ke dashboard desainer.
+7. Uji kembali login Admin dengan email lama.
 
-Perintah migrate:legacy hanya preflight selama tidak ada argumen --apply.
-Jangan jalankan --apply sampai preflight lolos, project Supabase disiapkan, dan backup terverifikasi.
-
-Supabase Auth tetap menggunakan email internal yang dibuat otomatis dari ID_User.
-Karyawan tidak memasukkan alamat email. Password lama dikirim dari CSV lokal ke Supabase Auth untuk di-hash.
+CATATAN
+- Proses pembuatan akun menggunakan Supabase Auth Admin API di server dan tidak mengirim email.
+- Password tidak disimpan pada tabel aplikasi; Supabase Auth menyimpan password dalam bentuk hash.
+- Email pemulihan disimpan di jasa_design_staff.recovery_email dan design_team_members.email.
+- Jika desainer lupa password, admin perlu melakukan reset melalui pengelolaan Supabase Auth sampai fitur reset password internal ditambahkan.
+- Build penuh belum diverifikasi pada lingkungan ini karena dependensi npm tidak berhasil dipasang. Source dan migration tetap perlu diuji pada lingkungan lokal/deployment sebelum dipakai produksi.

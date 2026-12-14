@@ -1,0 +1,644 @@
+.page {
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  color: #17211a;
+}
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+.kicker {
+  color: #087d17;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .13em;
+}
+.header h1 {
+  margin: 7px 0 0;
+  color: #17211a;
+  font-size: clamp(28px, 2.5vw, 34px);
+  font-weight: 650;
+  letter-spacing: -.04em;
+  line-height: 1.2;
+}
+.header p {
+  max-width: 720px;
+  margin: 9px 0 0;
+  color: #647166;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.teamIdentity {
+  display: block;
+  margin-top: 9px;
+  color: #7b887d;
+  font-size: 12px;
+}
+.capacity {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  border: 1px solid #e1ebe1;
+  border-radius: 999px;
+  padding: 0 13px;
+  background: #fff;
+  color: #526653;
+  font-size: 12px;
+  font-weight: 550;
+}
+.capacity svg { color: #087d17; }
+.sectionHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 15px;
+}
+.sectionHead h2 {
+  margin: 6px 0 0;
+  color: #1e2d21;
+  font-size: 21px;
+  font-weight: 620;
+  letter-spacing: -.025em;
+}
+.sectionHead > span { color: #758176; font-size: 12px; }
+.list { display: grid; gap: 14px; }
+.card {
+  display: grid;
+  min-width: 0;
+  gap: 17px;
+  border: 1px solid #e4ebe4;
+  border-radius: 16px;
+  padding: 19px 21px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(24, 53, 27, .025);
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.card:hover {
+  border-color: #cfe2d0;
+  box-shadow: 0 8px 22px rgba(24, 53, 27, .055);
+  transform: translateY(-1px);
+}
+.cardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.cardIdentity {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cardIdentity:focus-visible {
+  outline: 3px solid rgba(23, 181, 34, .2);
+  outline-offset: 5px;
+  border-radius: 8px;
+}
+.clientAvatar {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+  border: 1px solid #dceedd;
+  border-radius: 13px;
+  background: #eff8ef;
+  color: #087d17;
+  font-size: 16px;
+  font-weight: 650;
+}
+.cardIdentityText {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 5px;
+}
+.cardIdentityText strong {
+  overflow: hidden;
+  color: #1d2c20;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cardIdentityText small {
+  overflow: hidden;
+  color: #738075;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.statusLabel {
+  display: inline-flex;
+  max-width: 250px;
+  min-height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dceedd;
+  border-radius: 999px;
+  padding: 5px 11px;
+  background: #eff8ef;
+  color: #087d17;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+}
+.statusPending {
+  border-color: #f0e4c8;
+  background: #fff9eb;
+  color: #936617;
+}
+.cardProgress { display: grid; gap: 8px; }
+.cardProgressMeta, .progressEditorTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cardProgressMeta span, .progressEditorTop span {
+  color: #647166;
+  font-size: 12px;
+  font-weight: 500;
+}
+.cardProgressMeta strong, .progressEditorTop strong {
+  color: #087d17;
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.progressTrack {
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #edf2ed;
+}
+.progressTrack i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #71c878, #087d17);
+  transition: width .2s ease;
+}
+.cardProgress > small { color: #7b887d; font-size: 11px; }
+.cardActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  border-top: 1px solid #eef2ee;
+  padding-top: 14px;
+}
+.primaryAction, .secondaryAction {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.primaryAction {
+  border: 1px solid #087d17;
+  background: #087d17;
+  color: #fff;
+  box-shadow: 0 3px 8px rgba(8, 125, 23, .12);
+}
+.primaryAction:hover { border-color: #005e06; background: #005e06; }
+.secondaryAction {
+  border: 1px solid #dce7dc;
+  background: #fff;
+  color: #435446;
+}
+.secondaryAction:hover { border-color: #a9d2ab; background: #f5faf5; color: #087d17; }
+.primaryAction:disabled, .secondaryAction:disabled { opacity: .55; cursor: not-allowed; }
+.empty {
+  display: grid;
+  min-height: 230px;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  border: 1px dashed #d5e3d6;
+  border-radius: 16px;
+  padding: 42px 20px;
+  background: #fff;
+  color: #849084;
+  text-align: center;
+}
+.empty svg { color: #16872a; }
+.empty strong { color: #344536; font-size: 15px; font-weight: 600; }
+.empty span { max-width: 440px; color: #778478; font-size: 13px; line-height: 1.6; }
+.error {
+  margin: 0 0 16px;
+  border: 1px solid #f0d1ce;
+  border-radius: 10px;
+  padding: 11px 13px;
+  background: #fff6f5;
+  color: #a33c34;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.lockedNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid #f0e3c4;
+  border-radius: 10px;
+  padding: 12px;
+  background: #fffaf0;
+  color: #805c16;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.lockedNotice svg { width: 16px; flex: 0 0 16px; margin-top: 1px; }
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px;
+  background: rgba(17, 35, 19, .28);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.briefModal, .progressModal {
+  display: flex;
+  width: min(860px, 100%);
+  max-height: min(88vh, 920px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e1eae1;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(15, 35, 16, .2);
+}
+.modalHeader, .progressModalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid #edf2ed;
+  padding: 21px 23px;
+}
+.modalHeader h2, .progressModalHeader h2 {
+  margin: 6px 0 0;
+  color: #1d2c20;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -.03em;
+}
+.modalHeader p, .progressModalHeader p {
+  margin: 6px 0 0;
+  color: #738075;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.modalClose {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  place-items: center;
+  border: 1px solid #e4ebe4;
+  border-radius: 10px;
+  background: #fff;
+  color: #637264;
+  cursor: pointer;
+}
+.modalClose:hover { border-color: #b8d9ba; background: #f6faf6; color: #087d17; }
+.modalActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 1px solid #edf2ed;
+  padding: 12px 23px;
+}
+.pdfButton {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #087d17;
+  border-radius: 9px;
+  padding: 0 13px;
+  background: #087d17;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pdfButton:hover { background: #005e06; }
+.pdfButton:disabled { opacity: .6; cursor: wait; }
+.modalActions > span { color: #087d17; font-size: 11px; }
+.modalBody {
+  display: grid;
+  gap: 20px;
+  overflow-y: auto;
+  padding: 20px 23px;
+}
+.briefSection { display: grid; gap: 11px; }
+.briefSection h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #293a2d;
+  font-size: 15px;
+  font-weight: 620;
+}
+.briefSection h3 svg { color: #087d17; }
+.clientGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.clientGrid > div {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  border: 1px solid #e8eee8;
+  border-radius: 10px;
+  padding: 12px;
+  background: #fafcfa;
+}
+.clientGrid small { color: #7a887b; font-size: 11px; }
+.clientGrid strong { color: #354737; font-size: 13px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.briefFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.briefFields article {
+  min-width: 0;
+  border: 1px solid #e8eee8;
+  border-radius: 10px;
+  padding: 12px;
+  background: #fff;
+}
+.briefFields article strong {
+  display: block;
+  color: #344536;
+  font-size: 12px;
+  font-weight: 620;
+  text-transform: capitalize;
+}
+.briefFields article p {
+  margin: 7px 0 0;
+  color: #536354;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.briefFields article small { display: block; margin-top: 6px; color: #829083; font-size: 11px; }
+.noBrief { margin: 0; color: #829083; font-size: 13px; }
+.deliveryGuidance {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border: 1px solid #e9e8d8;
+  border-radius: 12px;
+  padding: 15px;
+  background: #fffdf6;
+}
+.deliveryGuidanceIcon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  place-items: center;
+  border-radius: 11px;
+  background: #fff4d9;
+  color: #936617;
+}
+.deliveryGuidance strong { display: block; color: #5f4a1c; font-size: 13px; font-weight: 650; }
+.deliveryGuidance p { margin: 5px 0 0; color: #786b4a; font-size: 12px; line-height: 1.6; }
+.modalFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  border-top: 1px solid #edf2ed;
+  padding: 13px 23px;
+}
+.modalFooter button {
+  min-height: 38px;
+  border: 1px solid #dce6dc;
+  border-radius: 9px;
+  padding: 0 14px;
+  background: #fff;
+  color: #526253;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.progressModal {
+  width: min(520px, 100%);
+  max-height: min(88vh, 760px);
+}
+.progressModalBody {
+  display: grid;
+  min-height: 0;
+  gap: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 23px;
+}
+.progressEditor {
+  display: grid;
+  gap: 13px;
+  border: 1px solid #e5eee5;
+  border-radius: 14px;
+  padding: 17px;
+  background: #f9fcf9;
+}
+.progressEditorTop strong { font-size: 27px; letter-spacing: -.04em; }
+.progressTrack { height: 9px; }
+.progressRangeLabel, .progressNumberLabel, .progressStatusField { display: grid; gap: 8px; }
+.progressRangeLabel > span, .progressNumberLabel > span, .progressStatusField > span {
+  color: #526253;
+  font-size: 12px;
+  font-weight: 550;
+}
+.progressRangeLabel input {
+  width: 100%;
+  height: 22px;
+  accent-color: #087d17;
+  cursor: pointer;
+}
+.progressNumberLabel input, .progressStatusField select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #dce7dc;
+  border-radius: 9px;
+  padding: 0 12px;
+  background: #fff;
+  color: #26372a;
+  font-size: 14px;
+  outline: 0;
+}
+.progressNumberLabel input:focus, .progressStatusField select:focus {
+  border-color: #78bd7c;
+  box-shadow: 0 0 0 3px rgba(23, 181, 34, .09);
+}
+.progressStatusField { gap: 7px; }
+.progressHelp {
+  margin: 0;
+  color: #758176;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.progressFeedback {
+  margin: 0;
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.progressFeedbackError { background: #fff2f1; color: #a33c34; }
+.progressFeedbackSuccess { background: #eff8ef; color: #087d17; }
+.progressModalFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  border-top: 1px solid #edf2ed;
+  padding: 14px 23px;
+}
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 900px) {
+  .card { padding: 17px; }
+}
+@media (max-width: 760px) {
+  .header { align-items: flex-start; flex-direction: column; }
+  .cardTop { align-items: flex-start; flex-direction: column; }
+  .statusLabel { max-width: 100%; }
+  .cardActions { justify-content: stretch; }
+  .cardActions > button { flex: 1 1 auto; }
+}
+@media (max-width: 560px) {
+  .sectionHead { align-items: flex-start; flex-direction: column; }
+  .card { padding: 15px; }
+  .cardIdentityText strong { white-space: normal; }
+  .cardActions { display: grid; grid-template-columns: 1fr; }
+  .cardActions > button { width: 100%; }
+  .modalBackdrop { align-items: center; padding: 16px; }
+  .briefModal, .progressModal { width: 100%; max-height: calc(100dvh - 32px); border-radius: 18px; }
+  .modalHeader, .modalBody, .modalActions, .modalFooter, .progressModalHeader, .progressModalBody, .progressModalFooter { padding-right: 16px; padding-left: 16px; }
+  .clientGrid, .briefFields { grid-template-columns: 1fr; }
+  .modalFooter { align-items: stretch; flex-direction: column; }
+  .modalFooter button { width: 100%; }
+  .progressModalFooter > button { flex: 1; }
+}
+
+/* Kartu pada menu khusus dibuat ringkas agar tidak mengulang brief Tugas Saya. */
+.focusCard { gap: 13px; }
+.focusDescription {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid #eef2ee;
+  padding-top: 12px;
+}
+.focusDescription > strong { color: #405142; font-size: 11px; font-weight: 750; }
+.focusDescription p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: #647166;
+  font-size: 11px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.focusDescription small { color: #8a968b; font-size: 9px; line-height: 1.5; }
+.revisionDetailList { display: grid; gap: 12px; }
+.revisionDetailItem {
+  display: grid;
+  gap: 8px;
+  border: 1px solid #e5ece5;
+  border-radius: 11px;
+  padding: 13px;
+  background: #fbfdfb;
+}
+.revisionDetailTop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.revisionDetailTop strong { color: #334435; font-size: 11px; font-weight: 800; }
+.revisionDetailTop span { border-radius: 999px; padding: 5px 8px; background: #fff5df; color: #936617; font-size: 9px; font-weight: 750; }
+.revisionDetailItem p { margin: 0; color: #5f6f61; font-size: 11px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.revisionDetailItem small { color: #899489; font-size: 9px; }
+.revisionDetailItem b { color: #087d17; font-size: 10px; }
+@media(max-width:560px) {
+  .revisionDetailTop { align-items: flex-start; flex-direction: column; }
+}
+
+/* Tab status pekerjaan: tugas aktif dipisahkan dari proyek yang sudah selesai. */
+.taskTabs {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid #e5ece5;
+}
+.taskTabs button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 10px 10px 0 0;
+  padding: 0 14px;
+  background: transparent;
+  color: #738075;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: color .15s ease, background .15s ease, border-color .15s ease;
+}
+.taskTabs button:hover { background: #f5faf5; color: #087d17; }
+.taskTabs button span {
+  display: inline-grid;
+  min-width: 21px;
+  height: 21px;
+  place-items: center;
+  border-radius: 999px;
+  padding: 0 6px;
+  background: #edf3ed;
+  color: #657366;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.taskTabs button.taskTabActive {
+  border-color: #dce9dc;
+  border-bottom-color: #087d17;
+  background: #fff;
+  color: #087d17;
+}
+.taskTabs button.taskTabActive span { background: #eaf6eb; color: #087d17; }
+@media (max-width: 560px) {
+  .taskTabs { display: grid; grid-template-columns: 1fr 1fr; }
+  .taskTabs button { justify-content: center; padding-inline: 8px; }
+}

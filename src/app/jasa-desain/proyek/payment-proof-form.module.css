@@ -1,0 +1,27 @@
+.form{display:grid;gap:11px}
+.filePicker{display:grid;justify-items:center;gap:7px;border:1.5px dashed #cbdccb;border-radius:11px;padding:22px 14px;background:#f9fcf9;text-align:center;cursor:pointer;transition:border-color .16s ease,background .16s ease}
+.filePicker:hover{border-color:#77b97b;background:#f3faf3}
+.filePicker input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}
+.uploadIcon{display:flex;width:39px;height:39px;align-items:center;justify-content:center;border-radius:10px;background:#eaf6eb;color:#087d17}
+.filePicker strong{color:#354638;font-size:11px;font-weight:800}
+.filePicker small{color:#879287;font-size:9px}
+.selectedFile{display:flex;align-items:center;gap:9px;border:1px solid #e3ebe3;border-radius:9px;padding:9px 10px}
+.selectedFileIcon{display:flex;width:32px;height:32px;flex:0 0 auto;align-items:center;justify-content:center;border-radius:8px;background:#eff8ef;color:#087d17}
+.selectedFile>span:nth-child(2){display:grid;flex:1;gap:3px;min-width:0}
+.selectedFile strong{overflow:hidden;color:#3c4d3e;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.selectedFile small{color:#879287;font-size:9px}
+.selectedFile button{display:flex;width:30px;height:30px;align-items:center;justify-content:center;border:1px solid #f0d8d5;border-radius:7px;background:#fff;color:#ad4038;cursor:pointer}
+.submitButton{display:flex;min-height:44px;align-items:center;justify-content:center;gap:8px;border:0;border-radius:9px;padding:0 14px;background:#087d17;color:#fff;font-size:11px;font-weight:800;cursor:pointer;transition:background .16s ease}
+.submitButton:hover{background:#056812}
+.submitButton:disabled{cursor:not-allowed;opacity:.55}
+.helper{margin:0;color:#879287;font-size:9px;line-height:1.6}
+.success,.error{margin:0;border-radius:8px;padding:9px 10px;font-size:10px;line-height:1.55}
+.success{background:#edf8ee;color:#087d17}
+.error{background:#fff1f0;color:#ad4038}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.filePicker,.submitButton{transition:none}.spin{animation:none}}
+.filePicker:focus-within{outline:2px solid #0b8618;outline-offset:2px}
+.submitButton:focus-visible,.selectedFile button:focus-visible{outline:2px solid #0b8618;outline-offset:2px}
+
+.previewImage{width:58px;height:58px;flex:0 0 auto;border:1px solid #e5ece5;border-radius:8px;background:#fff;object-fit:cover}

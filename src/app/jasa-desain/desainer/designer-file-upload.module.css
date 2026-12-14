@@ -1,0 +1,95 @@
+.uploadCard {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  border: 1px solid #e3ece3;
+  border-radius: 14px;
+  padding: 17px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(24, 53, 27, .025);
+}
+.uploadIntro { display: flex; align-items: flex-start; gap: 11px; }
+.uploadIcon, .selectedFileIcon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 11px;
+  background: #eff8ef;
+  color: #087d17;
+}
+.uploadIntro strong { display: block; color: #26372a; font-size: 14px; font-weight: 620; }
+.uploadIntro p { margin: 5px 0 0; color: #718073; font-size: 12px; line-height: 1.55; }
+.nativeFileInput { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+.filePicker {
+  display: flex;
+  width: 100%;
+  min-height: 92px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 1px dashed #a9cfad;
+  border-radius: 11px;
+  padding: 16px;
+  background: #f7fbf7;
+  color: #087d17;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.filePicker:hover:not(:disabled) { border-color: #70b976; background: #f0f8f0; }
+.filePicker:focus-visible { outline: 3px solid rgba(23, 181, 34, .2); outline-offset: 2px; }
+.filePicker:disabled { cursor: wait; opacity: .65; }
+.filePicker > span { display: grid; gap: 5px; }
+.filePicker strong { color: #28532d; font-size: 13px; font-weight: 620; }
+.filePicker small { color: #78877a; font-size: 11px; line-height: 1.45; }
+.selectedFile {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #dcebdd;
+  border-radius: 10px;
+  padding: 9px 10px;
+  background: #f8fcf8;
+}
+.selectedFileIcon { width: 34px; height: 34px; flex-basis: 34px; border-radius: 9px; }
+.selectedFileInfo { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.selectedFileInfo strong { overflow: hidden; color: #344536; font-size: 12px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.selectedFileInfo small { color: #66806a; font-size: 11px; }
+.selectedFile button { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 1px solid #e6ece6; border-radius: 8px; background: #fff; color: #758176; cursor: pointer; }
+.selectedFile button:hover { border-color: #f0c7c3; color: #b42318; }
+.feedback { display: flex; align-items: flex-start; gap: 8px; margin: 0; border-radius: 9px; padding: 10px 12px; font-size: 12px; line-height: 1.5; }
+.feedback svg { flex: 0 0 16px; margin-top: 1px; }
+.feedbackSuccess { border: 1px solid #d6ead8; background: #eff8ef; color: #087d17; }
+.feedbackError { border: 1px solid #f2d7d4; background: #fff2f1; color: #a33c34; }
+.uploadFooter { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid #edf2ed; padding-top: 13px; }
+.uploadFooter p { max-width: 420px; margin: 0; color: #7a887b; font-size: 11px; line-height: 1.5; }
+.uploadFooter p strong { color: #526653; font-weight: 600; }
+.uploadFooter > button:only-child { margin-left: auto; }
+.uploadFooter button { display: inline-flex; min-height: 42px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 8px; border: 1px solid #087d17; border-radius: 9px; padding: 0 15px; background: #087d17; color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
+.uploadFooter button:hover:not(:disabled) { border-color: #005e06; background: #005e06; }
+.uploadFooter button:disabled { opacity: .48; cursor: not-allowed; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 560px) {
+  .uploadCard { padding: 13px; }
+  .uploadFooter { align-items: stretch; flex-direction: column; }
+  .uploadFooter button { width: 100%; }
+}
+
+.deliveryArchive{display:flex;align-items:center;gap:10px;border:1px solid #d8ead9;border-radius:10px;padding:12px;background:#f5fbf5}
+.deliveryArchive>button{display:inline-flex;min-height:33px;align-items:center;gap:6px;border:1px solid #d6e6d6;border-radius:8px;padding:0 10px;background:#fff;color:#087d17;font-size:9px;font-weight:800;cursor:pointer;white-space:nowrap}
+.whatsappHandover{display:grid;gap:9px;margin-top:13px;border:1px solid #dce9dc;border-radius:11px;padding:13px;background:#fbfefb}
+.whatsappHandover p{margin:0;color:#6e7d70;font-size:10px;line-height:1.6}
+.whatsappDeliveryButton,.confirmDeliveryButton{display:inline-flex;min-height:40px;align-items:center;justify-content:center;gap:8px;border:0;border-radius:9px;padding:0 13px;font-size:10px;font-weight:800;text-decoration:none;cursor:pointer}
+.whatsappDeliveryButton{width:max-content;max-width:100%;background:#087d17;color:#fff;box-shadow:0 3px 9px rgba(8,125,23,.12)}
+.confirmDeliveryButton{width:max-content;max-width:100%;border:1px solid #dce8dc;background:#fff;color:#087d17}
+.confirmDeliveryButton:disabled{opacity:.6;cursor:wait}
+.deliveryComplete{display:flex;align-items:flex-start;gap:10px;border:1px solid #cfe7d0;border-radius:10px;padding:13px;background:#f2faf2;color:#087d17}
+.deliveryComplete>div{display:grid;gap:4px}
+.deliveryComplete strong{font-size:11px}
+.deliveryComplete small{color:#657665;font-size:9px;line-height:1.55}
+@media(max-width:520px){.deliveryArchive{align-items:flex-start;flex-wrap:wrap}.deliveryArchive>button{margin-left:46px}.whatsappDeliveryButton,.confirmDeliveryButton{width:100%}}
+.downloadFinalButton{display:inline-flex;width:max-content;max-width:100%;min-height:38px;align-items:center;justify-content:center;gap:8px;border:1px solid #dce8dc;border-radius:9px;padding:0 12px;background:#fff;color:#526653;font-size:10px;font-weight:800;text-decoration:none}

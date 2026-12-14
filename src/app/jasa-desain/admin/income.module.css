@@ -1,0 +1,51 @@
+.page{display:grid;gap:20px;width:100%;max-width:1480px;margin:0 auto;color:#17251a}.heading h1{margin:0;color:#1b2a1e;font-size:clamp(25px,2.7vw,33px);font-weight:850;letter-spacing:-.055em}.heading p{margin:7px 0 0;color:#718073;font-size:12px;line-height:1.55}.summaryGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.summaryCard{position:relative;min-height:115px;overflow:hidden;border:1px solid #e5ece5;border-radius:16px;padding:16px;background:#fff;box-shadow:0 7px 22px #203a2008}.summaryCard:after{position:absolute;right:-15px;bottom:-30px;width:90px;height:90px;border-radius:50%;background:#eff8ef;content:""}.summaryCard span{position:relative;z-index:1;color:#778478;font-size:10px;font-weight:650}.summaryCard strong{position:relative;z-index:1;display:block;margin-top:11px;color:#1f3023;font-size:23px;font-weight:850;letter-spacing:-.05em}.summaryCard.green strong{color:#087d17}.chartGrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,.85fr);gap:14px}.panel{min-width:0;border:1px solid #e5ece5;border-radius:18px;padding:19px;background:#fff;box-shadow:0 7px 22px #203a2008}.panelHeader{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.panelHeader h2{margin:0;color:#26372a;font-size:14px;font-weight:800}.panelHeader p{margin:5px 0 0;color:#879287;font-size:10px;line-height:1.5}.chart{margin:15px -5px 0}.splitNote{margin-top:12px;color:#879187;font-size:10px;line-height:1.5}.withdrawalPanel{padding:0;overflow:hidden}.withdrawalHeader{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 19px;border-bottom:1px solid #edf2ed}.withdrawalHeader h2{margin:0;color:#26372a;font-size:14px;font-weight:800}.withdrawalHeader p{margin:5px 0 0;color:#879287;font-size:10px}.withdrawalHeader>span{color:#58685a;font-size:10px;font-weight:750}.withdrawalList{display:grid}.withdrawalRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;padding:15px 19px;border-bottom:1px solid #f0f3f0}.withdrawalRow:last-child{border-bottom:0}.withdrawalMain{min-width:0}.withdrawalName{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.withdrawalName strong{color:#304033;font-size:12px;font-weight:800}.status{border-radius:99px;padding:5px 8px;background:#f0f4f0;color:#59665b;font-size:9px;font-weight:750}.statusPaid{background:#eaf6eb;color:#087d17}.statusRejected{background:#fff1f0;color:#b42318}.amount{display:block;margin-top:6px;color:#087d17;font-size:17px;font-weight:850}.bank{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:5px;color:#526253;font-size:10px}.bank button{display:inline-flex;align-items:center;gap:4px;border:1px solid #e1e9e1;border-radius:7px;padding:4px 7px;background:#fff;color:#087d17;font-size:9px;font-weight:750;cursor:pointer}.date{display:block;margin-top:5px;color:#929d93;font-size:9px}.withdrawalActions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:7px}.withdrawalActions input{width:170px;min-height:34px;border:1px solid #dce5dc;border-radius:8px;padding:0 9px;color:#344638;font-size:10px}.actionButton{display:inline-flex;min-height:34px;align-items:center;gap:5px;border:0;border-radius:8px;padding:0 10px;background:#087d17;color:#fff;font-size:10px;font-weight:750;cursor:pointer}.actionButton:disabled{opacity:.55}.rejectButton{border:1px solid #ecd9d7;background:#fff;color:#b42318}.tableWrap{overflow-x:auto}.table{width:100%;min-width:760px;border-collapse:collapse;text-align:left;font-size:11px}.table th{padding:11px 9px;border-bottom:1px solid #e8eee8;color:#829083;font-size:9px;font-weight:800;white-space:nowrap}.table td{padding:13px 9px;border-bottom:1px solid #f0f3f0;color:#465748;vertical-align:middle}.table tr:last-child td{border-bottom:0}.table small{display:block;margin-top:4px;color:#8d988e;font-size:9px}.empty{padding:28px 14px;color:#879187;font-size:11px;text-align:center}.note{display:flex;align-items:flex-start;gap:8px;color:#718073;font-size:10px;line-height:1.6}.error{border:1px solid #f3c7c3;border-radius:12px;padding:12px;background:#fff5f4;color:#a12a21;font-size:11px}
+@media(max-width:1050px){.summaryGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.chartGrid{grid-template-columns:1fr}.withdrawalRow{grid-template-columns:1fr}.withdrawalActions{justify-content:flex-start}}
+@media(max-width:620px){.page{gap:15px}.summaryGrid{gap:8px}.summaryCard{min-height:104px;padding:13px}.summaryCard strong{font-size:19px}.panel{padding:15px}.withdrawalHeader{align-items:flex-start;flex-direction:column}.withdrawalRow{padding:13px}.withdrawalActions{display:grid;grid-template-columns:1fr 1fr}.withdrawalActions input{grid-column:1/-1;width:100%}.actionButton{justify-content:center}}
+
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 15px;border-bottom:1px solid #e5ece5}.tabs button{display:inline-flex;align-items:center;gap:8px;min-height:40px;margin-bottom:-1px;border:1px solid transparent;border-bottom:0;border-radius:10px 10px 0 0;padding:0 15px;background:transparent;color:#718073;font-size:11px;font-weight:800;cursor:pointer}.tabs button:hover{background:#f7faf7;color:#005e06}.tabs button.activeTab{border-color:#dce8dc;background:#fff;color:#005e06}.tabs button span{display:inline-grid;min-width:19px;height:19px;place-items:center;border-radius:999px;background:#dc2626;color:#fff;font-size:9px;font-weight:900}
+
+/* Refined dashboard hierarchy for the Jasa Desain finance workspace. */
+.page { gap: 22px; }
+.heading h1 { font-size: clamp(28px, 2.5vw, 34px); font-weight: 650; letter-spacing: -.04em; }
+.heading p { margin-top: 8px; color: #647166; font-size: 14px; line-height: 1.6; }
+.summaryGrid { gap: 15px; }
+.summaryCard { min-height: 126px; border-radius: 15px; padding: 19px; box-shadow: 0 3px 12px rgba(24,53,27,.025); }
+.summaryCard span { color: #647166; font-size: 13px; font-weight: 500; }
+.summaryCard strong { margin-top: 14px; font-size: 25px; font-weight: 650; letter-spacing: -.04em; }
+.chartGrid { gap: 16px; }
+.panel { border-radius: 16px; padding: 22px; box-shadow: 0 3px 12px rgba(24,53,27,.025); }
+.panelHeader h2 { color: #26372a; font-size: 19px; font-weight: 620; letter-spacing: -.025em; }
+.panelHeader p { margin-top: 6px; color: #718073; font-size: 13px; line-height: 1.55; }
+.chart { margin: 19px -4px 0; }
+.splitNote { margin-top: 15px; color: #718073; font-size: 12px; line-height: 1.6; }
+.tabs { gap: 7px; margin: 8px 0 0; }
+.tabs button { min-height: 43px; border-radius: 9px 9px 0 0; padding: 0 16px; font-size: 13px; font-weight: 550; }
+.withdrawalHeader { padding: 20px 22px; }
+.withdrawalHeader h2 { font-size: 18px; font-weight: 620; }
+.withdrawalHeader p { font-size: 13px; line-height: 1.5; }
+.withdrawalHeader > span { font-size: 12px; }
+.withdrawalRow { gap: 18px; padding: 18px 22px; }
+.withdrawalName strong { font-size: 14px; font-weight: 620; }
+.status { font-size: 11px; }
+.amount { font-size: 19px; font-weight: 650; }
+.bank { font-size: 12px; }
+.date { font-size: 11px; }
+.actionButton { min-height: 38px; font-size: 12px; }
+.table { font-size: 13px; }
+.table th { padding: 13px 11px; font-size: 11px; }
+.table td { padding: 15px 11px; font-size: 12px; }
+.table small { font-size: 11px; }
+.empty { padding: 32px 16px; font-size: 13px; }
+.note { font-size: 12px; }
+@media(max-width:1050px) {
+  .summaryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media(max-width:620px) {
+  .page { gap: 16px; }
+  .summaryGrid { gap: 9px; }
+  .summaryCard { min-height: 105px; padding: 13px; }
+  .summaryCard strong { font-size: 19px; }
+  .panel { padding: 15px; }
+  .tabs { overflow-x: auto; flex-wrap: nowrap; }
+  .tabs button { flex: 0 0 auto; padding-inline: 12px; font-size: 12px; }
+}

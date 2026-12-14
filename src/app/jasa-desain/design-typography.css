@@ -1,0 +1,184 @@
+/*
+ * Jasa Desain design system.
+ * Scoped to .jasa-design-workspace so the Kelas Desain workspace is untouched.
+ * Values follow the supplied Kiki Kreator UI guideline: clear type hierarchy,
+ * 4px spacing rhythm, neutral surfaces, readable forms and restrained weights.
+ */
+.jasa-design-workspace {
+  --jd-font: Inter, "Segoe UI", Arial, sans-serif;
+  --jd-ink: #17211a;
+  --jd-muted: #647166;
+  --jd-muted-soft: #7b887d;
+  --jd-line: #e4ebe4;
+  --jd-surface: #ffffff;
+  --jd-background: #f6f8f6;
+  --jd-primary: #087d17;
+  --jd-primary-hover: #005e06;
+  --jd-radius-sm: 8px;
+  --jd-radius-md: 10px;
+  --jd-radius-lg: 14px;
+  --jd-radius-xl: 16px;
+  --jd-space-1: 4px;
+  --jd-space-2: 8px;
+  --jd-space-3: 12px;
+  --jd-space-4: 16px;
+  --jd-space-5: 20px;
+  --jd-space-6: 24px;
+  font-family: var(--jd-font) !important;
+  font-size: 14px;
+  font-weight: 400 !important;
+  line-height: 1.55;
+  color: var(--jd-ink);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Page and section heading hierarchy. */
+.jasa-design-workspace :is(h1, h2, h3, h4, h5, h6):not([data-jd-type-exception]) {
+  font-family: var(--jd-font) !important;
+  color: var(--jd-ink) !important;
+  font-weight: 620 !important;
+  letter-spacing: -.025em !important;
+  line-height: 1.25 !important;
+}
+.jasa-design-workspace h1:not([data-jd-type-exception]) { font-size: clamp(28px, 2.45vw, 34px) !important; }
+.jasa-design-workspace h2:not([data-jd-type-exception]) { font-size: 21px !important; }
+.jasa-design-workspace h3:not([data-jd-type-exception]) { font-size: 18px !important; }
+.jasa-design-workspace :is(h4, h5, h6):not([data-jd-type-exception]) { font-size: 16px !important; }
+
+/* Body, supporting copy, metadata and labels. */
+.jasa-design-workspace p:not([data-jd-type-exception]) {
+  font-family: var(--jd-font) !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  line-height: 1.6 !important;
+}
+.jasa-design-workspace span:not([data-jd-type-exception]) {
+  font-family: var(--jd-font) !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  line-height: 1.5;
+}
+.jasa-design-workspace :is(li, td, th, dt, dd):not([data-jd-type-exception]) {
+  font-family: var(--jd-font) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  line-height: 1.5;
+}
+.jasa-design-workspace small:not([data-jd-type-exception]) {
+  font-family: var(--jd-font) !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+}
+.jasa-design-workspace :is(label, legend):not([data-jd-type-exception]) {
+  font-family: var(--jd-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.45 !important;
+}
+.jasa-design-workspace :is(strong, b):not([data-jd-type-exception]) {
+  font-family: var(--jd-font) !important;
+  font-weight: 600 !important;
+}
+
+/* Consistent interactive controls and icon/text alignment. */
+.jasa-design-workspace a:not([data-jd-type-exception]) {
+  font-family: var(--jd-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.45;
+  column-gap: 8px;
+}
+.jasa-design-workspace button:not([data-jd-type-exception]) {
+  font-family: var(--jd-font) !important;
+  font-size: 14px !important;
+  font-weight: 550 !important;
+  line-height: 1.4 !important;
+  column-gap: 8px;
+}
+.jasa-design-workspace :is(input, select, textarea):not([data-jd-type-exception]) {
+  font-family: var(--jd-font) !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+}
+.jasa-design-workspace :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea):not([data-jd-type-exception]) {
+  border: 1px solid #dce7dc !important;
+  border-radius: 9px !important;
+  background: #ffffff !important;
+  color: #26372a !important;
+  box-shadow: none !important;
+}
+.jasa-design-workspace :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select):not([data-jd-type-exception]) {
+  min-height: 44px;
+}
+.jasa-design-workspace textarea:not([data-jd-type-exception]) {
+  min-height: 104px;
+}
+.jasa-design-workspace :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea):not([data-jd-type-exception]):focus {
+  border-color: #78bd7c !important;
+  box-shadow: 0 0 0 3px rgba(23, 181, 34, .09) !important;
+}
+.jasa-design-workspace :is(input[type="checkbox"], input[type="radio"]):not([data-jd-type-exception]) {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+.jasa-design-workspace :is(button, a):not([data-jd-type-exception]) > svg {
+  display: block;
+  flex: 0 0 auto;
+}
+.jasa-design-workspace :is([role="dialog"], [role="alertdialog"]) { font-family: var(--jd-font) !important; }
+
+/* Eyebrows and small dashboard metrics retain their intentional scale. */
+.jasa-design-workspace :is(.kicker, .navLabel, .eyebrow):not([data-jd-type-exception]) {
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  letter-spacing: .11em !important;
+  line-height: 1.4 !important;
+}
+.jasa-design-workspace :is(.metricValue, .summaryCard strong):not([data-jd-type-exception]) { font-weight: 650 !important; }
+.jasa-design-workspace .metricValue:not([data-jd-type-exception]) { font-size: 30px !important; }
+.jasa-design-workspace .summaryCard strong:not([data-jd-type-exception]) { font-size: 24px !important; }
+.jasa-design-workspace .calendarHead strong:not([data-jd-type-exception]) { font-size: 18px !important; }
+.jasa-design-workspace .dayButton > strong:not([data-jd-type-exception]) { font-size: 13px !important; }
+.jasa-design-workspace .selectedStats strong:not([data-jd-type-exception]) { font-size: 13px !important; }
+.jasa-design-workspace :is(.activityClient, .dayProjectName, .clientBadge):not([data-jd-type-exception]) {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+.jasa-design-workspace :is(.dayStatus, .status, .navLink span, .breadcrumb strong):not([data-jd-type-exception]) { font-weight: 500 !important; }
+.jasa-design-workspace .signOutButton:not([data-jd-type-exception]) { font-size: 13px !important; font-weight: 550 !important; }
+.jasa-design-workspace .monthFilter select:not([data-jd-type-exception]),
+.jasa-design-workspace .mobileMonthBar select:not([data-jd-type-exception]) { font-size: 13px !important; font-weight: 500 !important; }
+.jasa-design-workspace .dayClient:not([data-jd-type-exception]) { font-size: 10px !important; font-weight: 550 !important; }
+.jasa-design-workspace .dayNumber:not([data-jd-type-exception]) { font-size: 12px !important; }
+.jasa-design-workspace .dayMore:not([data-jd-type-exception]) { font-size: 10px !important; }
+.jasa-design-workspace .weekday:not([data-jd-type-exception]) { font-size: 12px !important; }
+
+/* Raise tiny legacy utility classes without turning captions into body text. */
+.jasa-design-workspace :is([class~="text-[7px]"], [class~="text-[8px]"], [class~="text-[9px]"]):not([data-jd-type-exception]) { font-size: 11px !important; }
+.jasa-design-workspace [class~="text-[10px]"]:not([data-jd-type-exception]) { font-size: 11px !important; }
+.jasa-design-workspace [class~="text-[11px]"]:not([data-jd-type-exception]) { font-size: 12px !important; }
+.jasa-design-workspace [class~="text-[12px]"]:not([data-jd-type-exception]) { font-size: 13px !important; }
+.jasa-design-workspace :is([class~="font-extrabold"], [class~="font-black"], [class~="font-bold"]):not([data-jd-type-exception]) { font-weight: 600 !important; }
+
+/* The feedback and confirmation layer is rendered beside the workspace shell. */
+.jasa-design-feedback {
+  font-family: Inter, "Segoe UI", Arial, sans-serif !important;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+.jasa-design-feedback h2 { font-size: 21px !important; font-weight: 620 !important; letter-spacing: -.02em !important; line-height: 1.25 !important; }
+.jasa-design-feedback p { font-size: 14px !important; font-weight: 400 !important; line-height: 1.55 !important; }
+.jasa-design-feedback strong { font-size: 14px !important; font-weight: 600 !important; }
+.jasa-design-feedback button { font-size: 13px !important; font-weight: 550 !important; line-height: 1.4 !important; }
+.jasa-design-feedback svg { flex: 0 0 auto; }
+.jasa-design-workspace input[type="range"] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}

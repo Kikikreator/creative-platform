@@ -1,0 +1,249 @@
+.trigger {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid #B9DDBB;
+  border-radius: 10px;
+  padding: 0 14px;
+  background: #F7FCF7;
+  color: #005E06;
+  font-size: 13px;
+  font-weight: 650;
+  margin-top: 14px;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.trigger:hover {
+  border-color: #17B522;
+  background: #EFF9EF;
+  box-shadow: 0 3px 10px rgba(0, 94, 6, .08);
+}
+.trigger:focus-visible,
+.monthControls button:focus-visible,
+.closeButton:focus-visible,
+.errorState button:focus-visible {
+  outline: 3px solid rgba(23, 181, 34, .2);
+  outline-offset: 2px;
+}
+.triggerArrow { margin-left: 2px; }
+
+.overlay {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 20px;
+  background: rgba(15, 29, 18, .48);
+  backdrop-filter: blur(3px);
+}
+.dialog {
+  width: min(100%, 720px);
+  max-height: min(88vh, 820px);
+  overflow-y: auto;
+  border: 1px solid #E1EAE1;
+  border-radius: 18px;
+  padding: 22px;
+  background: #FFFFFF;
+  box-shadow: 0 22px 70px rgba(12, 34, 15, .2);
+}
+.dialogHeader,
+.dialogTitle,
+.headerActions,
+.monthControls {
+  display: flex;
+  align-items: center;
+}
+.dialogHeader {
+  justify-content: space-between;
+  gap: 16px;
+}
+.dialogTitle { min-width: 0; gap: 11px; }
+.titleIcon {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  background: #EAF7EA;
+  color: #005E06;
+}
+.dialogTitle h2 {
+  margin: 0;
+  color: #17251A;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+.dialogTitle p {
+  margin: 4px 0 0;
+  color: #647466;
+  font-size: 13px;
+}
+.headerActions { gap: 9px; }
+.monthControls { gap: 5px; }
+.monthControls button,
+.closeButton {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #E1E9E1;
+  border-radius: 9px;
+  background: #FFFFFF;
+  color: #435747;
+  cursor: pointer;
+}
+.monthControls button:hover:not(:disabled),
+.closeButton:hover {
+  border-color: #B9DDBB;
+  background: #F5FAF5;
+  color: #005E06;
+}
+.monthControls button:disabled { opacity: .35; cursor: not-allowed; }
+.closeButton { margin-left: 2px; }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px;
+  margin: 20px 0 13px;
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #526255;
+  font-size: 12px;
+}
+.legend i { width: 9px; height: 9px; border-radius: 3px; }
+.availableDot { background: #17B522; }
+.limitedDot { background: #E5B341; }
+.fullDot { background: #D86A61; }
+.closedDot { background: #AAB4AB; }
+
+.weekdays,
+.daysGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7px;
+}
+.weekdays { margin-bottom: 7px; }
+.weekdays span {
+  padding: 8px 0;
+  color: #657367;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+.weekdays .weekdayOff { color: #B42318; }
+.daysGrid { grid-auto-rows: minmax(72px, auto); }
+.dayCell {
+  display: flex;
+  min-width: 0;
+  min-height: 72px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  border: 1px solid #E5ECE5;
+  border-radius: 10px;
+  padding: 9px;
+  background: #FFFFFF;
+}
+.dayCell > strong {
+  color: #26372A;
+  font-size: 13px;
+  font-weight: 650;
+}
+.dayStatus {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 5px;
+  padding: 4px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.available { border-color: #CDE8CF; background: #FBFEFB; }
+.available .dayStatus { background: #E4F6E4; color: #087D17; }
+.limited { border-color: #F0E1BC; background: #FFFDFA; }
+.limited .dayStatus { background: #FFF1CC; color: #94640C; }
+.full { border-color: #F0D8D6; background: #FFFAFA; }
+.full .dayStatus { background: #FFE7E5; color: #A54840; }
+.closed { border-color: #E5E9E5; background: #F5F7F5; }
+.closed .dayStatus { background: #E8ECE8; color: #647064; }
+.not_set { border-color: #E5ECE5; background: #FFFFFF; }
+.not_set .dayStatus { background: #F0F3F0; color: #657367; }
+.pastDay { opacity: .48; background: #F8FAF8; }
+.emptyCell { min-height: 72px; }
+
+.loading,
+.errorState {
+  display: flex;
+  min-height: 230px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #526255;
+  font-size: 13px;
+}
+.loading svg { color: #07810D; animation: calendarSpin 1s linear infinite; }
+.errorState { flex-direction: column; text-align: center; }
+.errorState button {
+  min-height: 36px;
+  border: 1px solid #B9DDBB;
+  border-radius: 8px;
+  padding: 0 12px;
+  background: #F7FCF7;
+  color: #005E06;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+@keyframes calendarSpin { to { transform: rotate(360deg); } }
+
+@media (max-width: 600px) {
+  .overlay { align-items: end; padding: 0; }
+  .dialog {
+    width: 100%;
+    max-height: 90dvh;
+    border-radius: 18px 18px 0 0;
+    padding: 17px 13px calc(17px + env(safe-area-inset-bottom));
+  }
+  .dialogTitle h2 { font-size: 16px; }
+  .dialogTitle p { font-size: 12px; }
+  .titleIcon { width: 36px; height: 36px; }
+  .headerActions { gap: 5px; }
+  .monthControls { gap: 3px; }
+  .monthControls button,
+  .closeButton { width: 33px; height: 33px; }
+  .legend { gap: 9px 12px; margin: 16px 0 10px; }
+  .legend span { gap: 5px; font-size: 10px; }
+  .weekdays,
+  .daysGrid { gap: 4px; }
+  .weekdays span { padding: 6px 0; font-size: 10px; }
+  .daysGrid { grid-auto-rows: minmax(62px, auto); }
+  .dayCell { min-height: 62px; gap: 5px; border-radius: 7px; padding: 6px 4px; }
+  .dayCell > strong { font-size: 11px; }
+  .dayStatus { padding: 3px 4px; font-size: 8px; }
+  .emptyCell { min-height: 62px; }
+}
+
+@media (max-width: 360px) {
+  .dialog { padding-right: 9px; padding-left: 9px; }
+  .weekdays,
+  .daysGrid { gap: 3px; }
+  .dayCell { padding-right: 2px; padding-left: 2px; }
+  .dayStatus { font-size: 7px; }
+}

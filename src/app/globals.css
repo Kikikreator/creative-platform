@@ -905,21 +905,6 @@ main .overflow-x-auto {
     padding: 3px 1px;
   }
 
-  .kcc-pwa-install-button {
-    right: 14px !important;
-    bottom: 16px !important;
-    min-height: 40px !important;
-    padding: 0 13px !important;
-    border-radius: 999px !important;
-    font-size: 11px !important;
-    font-weight: 600 !important;
-    box-shadow: 0 6px 18px rgba(38, 0, 71, .18) !important;
-  }
-
-  body:has(.kcc-member-bottom-nav) .kcc-pwa-install-button {
-    bottom: calc(88px + env(safe-area-inset-bottom)) !important;
-  }
-
   .kcc-learning-room {
     padding-bottom: max(20px, env(safe-area-inset-bottom));
   }
