@@ -146,7 +146,7 @@ export default function ProjectPortal({ project, invoices, events, revisions, fi
               <div className={styles.invoiceGroup} key={invoice.id}>
                 <div className={styles.invoiceRow}><span className={styles.invoiceIcon}><FileText size={16} /></span><div><strong>{invoice.invoice_number}</strong><small>{invoice.invoice_type.toUpperCase()} · {invoiceStatus[invoice.status] ?? invoice.status}{invoice.due_date ? ` · Jatuh tempo ${dateText(invoice.due_date)}` : ""}</small></div><b>{formatIDR(invoice.amount)}</b></div>
                 <a className={styles.invoiceDownload} href={`/jasa-desain/proyek/invoice/${invoice.id}`}><FileText size={13} /> Lihat invoice</a>
-                {invoice.status === "unpaid" || invoice.status === "rejected" ? <PaymentProofForm invoiceId={invoice.id} /> : null}
+                {invoice.status === "unpaid" || invoice.status === "rejected" ? <PaymentProofForm invoiceId={invoice.id} paymentMethodId={paymentMethods[0]?.id ?? ""} /> : null}
                 {invoice.status === "proof_submitted" && <p className={styles.invoicePending}>Bukti pembayaran sudah diterima dan sedang menunggu verifikasi admin. Kamu tidak perlu mengunggah ulang.</p>}
                 {invoice.status === "paid" && <p className={styles.invoicePaid}><CheckCircle2 size={13}/> Pembayaran telah diverifikasi admin.</p>}
                 {invoice.status === "rejected" && invoice.payment_reference && <p className={styles.invoiceRejected}>Catatan admin: {invoice.payment_reference}</p>}

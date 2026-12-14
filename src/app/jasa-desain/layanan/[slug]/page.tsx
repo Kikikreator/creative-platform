@@ -75,7 +75,7 @@ export default async function DesignServiceDetailPage({ params }: Props) {
       const { data: packageRows, error: packageError } = await supabase
         .from("design_packages")
         .select("id, service_id, name, slug, description, price, output_summary, estimated_days, free_revision_count, additional_revision_fee, deliverable_formats, features, is_featured, sort_order, is_active")
-        .eq("service_id", service.id)
+        .eq("service_id", serviceRow.id)
         .eq("is_active", true)
         .order("sort_order", { ascending: true });
 

@@ -22,12 +22,13 @@ export default async function AdminDesignOrdersPage({ searchParams }: Props) {
     .eq("status", "converted")
     .order("created_at", { ascending: false }).limit(2000);
 
-  const [pendingResult, convertedResult, designersResult, ordersResult, invoicesResult] = await Promise.all([
+  const [pendingResult, convertedResult, designersResult, ordersResult, invoicesResult, settingsResult] = await Promise.all([
     pendingQuery,
     convertedQuery,
-    supabase.from("design_team_members").select("id,display_name,is_active,invitation_status").order("display_name"),
+    supabase.from("design_team_members").select("id,display_name,email,specialties,is_active,invitation_status").order("display_name"),
     supabase.from("design_orders").select("id,request_id,project_code,status,total_amount,amount_paid,assigned_designer_id,start_date,target_completion_date,completed_at"),
     supabase.from("design_invoices").select("id,project_id,invoice_number,invoice_type,status,amount,due_date,created_at"),
+    supabase.from("design_service_settings").select("dp_percentage").eq("id", true).maybeSingle(),
   ]);
 
   const orderMap = new Map((ordersResult.data ?? []).map((order) => [order.request_id, order]));
@@ -91,6 +92,7 @@ export default async function AdminDesignOrdersPage({ searchParams }: Props) {
   });
 
   const pendingCount = (pendingResult.data ?? []).length;
+  const dpPercentage = Number(settingsResult.data?.dp_percentage ?? 50);
 
   return (
     <div className="w-full space-y-5 text-[#17211A]">
@@ -100,7 +102,7 @@ export default async function AdminDesignOrdersPage({ searchParams }: Props) {
       </header>
       {pendingResult.error || convertedResult.error || ordersResult.error || invoicesResult.error
         ? <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-[12px] text-red-700">Data pesanan belum dapat dimuat: {[pendingResult.error?.message,convertedResult.error?.message,ordersResult.error?.message,invoicesResult.error?.message].filter(Boolean).join(" · ")}</div>
-        : <OrderRequestManager requests={requests} designers={selectableDesigners} pendingCount={pendingCount}/>}
+        : <OrderRequestManager requests={requests} designers={selectableDesigners} dpPercentage={dpPercentage} pendingCount={pendingCount}/>}
     </div>
   );
 }

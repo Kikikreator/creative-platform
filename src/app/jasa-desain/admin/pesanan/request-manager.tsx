@@ -160,7 +160,7 @@ export default function OrderRequestManager({ requests, designers, dpPercentage,
                 <div><small>Nominal invoice</small><b>{formatIDR(Number(result.dp_amount))}</b></div>
               </div>
               <div className={styles.invoiceActions}>
-                {result.invoice_id && <a className={styles.downloadInvoice} href={`/jasa-desain/admin/invoice/${String(result.invoice_id)}`}>Lihat invoice</a>}
+                {typeof result.invoice_id === "string" && <a className={styles.downloadInvoice} href={`/jasa-desain/admin/invoice/${result.invoice_id}`}>Lihat invoice</a>}
                 <button type="button" className={styles.downloadInvoice} onClick={() => sendPortalAccess(item.whatsapp_number, item.customer_name, String(result.project_code), String(result.invoice_number))}><MessageCircle size={13}/> Kirim akses portal</button>
               </div>
             </div>
@@ -168,7 +168,7 @@ export default function OrderRequestManager({ requests, designers, dpPercentage,
             <input type="hidden" name="pricingMode" value={item.pricing_mode} />
             <div className={styles.formTitle}><UserRound size={16} /><strong>Konfirmasi proyek dan terbitkan invoice awal</strong></div>
             <div className={styles.formGrid}>
-              <label><span>Desainer</span><select name="designerId" defaultValue="" required><option value="">Pilih desainer</option>{designers.map((designer) => <option value={designer.id} key={designer.id}>{designer.display_name}{designer.email ? ` · ${designer.email}` : ""}{designer.specialties?.length ? ` · ${designer.specialties.join(", ")}` : ""}</option>)}</select></label>
+              <label><span>Desainer</span><select name="designerId" defaultValue="" required><option value="">Pilih desainer</option>{designers.map((designer) => <option value={designer.id} key={designer.id}>{designer.display_name}</option>)}</select></label>
               <label><span>Tanggal mulai</span><input type="date" name="startDate" min={new Date().toISOString().slice(0,10)} required defaultValue={item.preferred_start_date ?? ""} /></label>
               <label><span>Target selesai</span><input type="date" name="dueDate" min={item.preferred_start_date ?? new Date().toISOString().slice(0,10)} required /></label>
               {item.pricing_mode === "custom" && <>

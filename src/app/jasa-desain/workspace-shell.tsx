@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { getDesignAdminPendingCounts, type DesignAdminPendingCounts } from "./admin/notifications";
 import {
   ArrowUpRight,
@@ -101,6 +101,17 @@ function SidebarNavigation({ onNavigate, monthFilterValue, collapsed = false, ad
   </div>;
 }
 
+function MonthFilterSync({ pathname, onMonthChange }: { pathname: string; onMonthChange: (month: string) => void }) {
+  const searchParams = useSearchParams();
+  const monthFromUrl = searchParams.get("bulan");
+
+  useEffect(() => {
+    onMonthChange(monthFromUrl || currentMonthKey());
+  }, [pathname, monthFromUrl, onMonthChange]);
+
+  return null;
+}
+
 function SignOutButton() {
   const [busy, setBusy] = useState(false);
   async function signOut() {
@@ -123,18 +134,12 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
   const [adminCounts, setAdminCounts] = useState<DesignAdminPendingCounts>({ requests: 0, revisions: 0, designs: 0, payments: 0, testimonials: 0 });
   const pathname = usePathname();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const monthFromUrl = searchParams.get("bulan");
   const isTestimonials = pathname.startsWith("/jasa-desain/testimoni");
   const isAdminRoute = pathname.startsWith("/jasa-desain/admin");
 
   useEffect(() => {
     setSidebarCollapsed(window.localStorage.getItem("kiki-jasa-design-sidebar-collapsed") === "1");
   }, []);
-
-  useEffect(() => {
-    setMonthFilterValue(monthFromUrl || currentMonthKey());
-  }, [pathname, monthFromUrl]);
 
   useEffect(() => {
     if (!isAdminRoute) return;
@@ -225,6 +230,9 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
 
   return (
     <div className={`${styles.workspace} jasa-design-workspace ${sidebarCollapsed ? styles.sidebarCollapsed : ""}`}>
+      <Suspense fallback={null}>
+        <MonthFilterSync pathname={pathname} onMonthChange={setMonthFilterValue} />
+      </Suspense>
       <aside className={styles.sidebar}>
         <Link href={isPrivateRoute ? (isAdminRoute ? "/jasa-desain/admin" : "/jasa-desain/desainer") : "/jasa-desain"} className={styles.brand}>
           <Image src="/logo_brand.png" alt="Kiki Kreator" width={42} height={42} priority />
