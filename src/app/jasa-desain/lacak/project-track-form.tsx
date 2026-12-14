@@ -38,7 +38,7 @@ export default function ProjectTrackForm({ expired }: { expired: boolean }) {
         <span className={styles.icon}><FolderLock size={27} /></span>
         <span className={styles.kicker}>PORTAL PROYEK KONSUMEN</span>
         <h1>Lacak pesananmu</h1>
-        <p>Masukkan kode proyek yang diberikan admin dan nomor WhatsApp yang digunakan saat memesan. Portal dapat dibuka sebelum pembayaran; pilih DP atau pembayaran penuh di dalam portal.</p>
+        <p>Masukkan kode proyek yang diberikan admin dan nomor WhatsApp yang digunakan saat memesan.</p>
         <form onSubmit={submit} className={styles.form}>
           <label><span>Kode proyek</span><input value={projectCode} onChange={(e) => setProjectCode(e.target.value.toUpperCase())} required maxLength={40} placeholder="KKD-261210-A1B2C3D4" autoCapitalize="characters" /></label>
           <label><span>Nomor WhatsApp terdaftar</span><input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} required inputMode="tel" placeholder="08xxxxxxxxxx" /></label>
@@ -46,7 +46,7 @@ export default function ProjectTrackForm({ expired }: { expired: boolean }) {
           <button type="submit" disabled={loading}>{loading ? <><LoaderCircle size={16} className={styles.spin} /> Memeriksa...</> : <>Masuk ke portal proyek <ArrowRight size={16} /></>}</button>
         </form>
         <div className={styles.security}><ShieldCheck size={15} /><span>Akses hanya diberikan jika kode proyek dan nomor WhatsApp cocok. Percobaan akses dibatasi untuk menjaga privasi proyek.</span></div>
-        <div className={styles.help}><Info size={14} /><span>Kode proyek aktif setelah admin menyetujui pesanan dan menerbitkan invoice awal. Kamu dapat masuk untuk memilih DP atau pembayaran penuh; pengerjaan dimulai setelah pembayaran diverifikasi admin.</span></div>
+
       </div>
     </div>
   );
