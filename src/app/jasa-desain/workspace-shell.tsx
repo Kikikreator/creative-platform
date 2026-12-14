@@ -129,6 +129,7 @@ function SignOutButton() {
 
 export default function JasaDesainWorkspaceShell({ children }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileMonthOpen, setMobileMonthOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [monthFilterValue, setMonthFilterValue] = useState(currentMonthKey);
   const [adminCounts, setAdminCounts] = useState<DesignAdminPendingCounts>({ requests: 0, revisions: 0, designs: 0, payments: 0, testimonials: 0 });
@@ -140,6 +141,10 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
   useEffect(() => {
     setSidebarCollapsed(window.localStorage.getItem("kiki-jasa-design-sidebar-collapsed") === "1");
   }, []);
+
+  useEffect(() => {
+    setMobileMonthOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (!isAdminRoute) return;
@@ -172,6 +177,7 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
 
   function changeMonth(value: string) {
     setMonthFilterValue(value);
+    setMobileMonthOpen(false);
     const params = new URLSearchParams(window.location.search);
     params.set("bulan", value);
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
@@ -189,14 +195,6 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
 
   const isDesignerRoute = pathname.startsWith("/jasa-desain/desainer");
   const isPrivateRoute = isAdminRoute || isDesignerRoute;
-  // Pada halaman publik, logo menjadi pintasan ke login internal admin/desainer.
-  // Navigasi Beranda tetap tersedia secara terpisah.
-  const brandHref = isPrivateRoute
-    ? (isAdminRoute ? "/jasa-desain/admin" : "/jasa-desain/desainer")
-    : "/jasa-desain/login";
-  const brandLabel = isPrivateRoute
-    ? "Kembali ke ruang kerja"
-    : "Masuk ke ruang kerja admin atau desainer";
   const supportsMonthFilter =
     pathname === "/jasa-desain/admin" ||
     pathname.startsWith("/jasa-desain/admin/pesanan") ||
@@ -242,7 +240,7 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
         <MonthFilterSync pathname={pathname} onMonthChange={setMonthFilterValue} />
       </Suspense>
       <aside className={styles.sidebar}>
-        <Link href={brandHref} className={styles.brand} aria-label={brandLabel} title={brandLabel}>
+        <Link href={isPrivateRoute ? (isAdminRoute ? "/jasa-desain/admin" : "/jasa-desain/desainer") : "/jasa-desain"} className={styles.brand}>
           <Image src="/logo_brand.png" alt="Kiki Kreator" width={42} height={42} priority />
           <span><strong>Kiki Kreator</strong><small>{isAdminRoute ? "Admin Jasa Desain" : isDesignerRoute ? "Tim Desain" : "Jasa Desain"}</small></span>
         </Link>
@@ -270,16 +268,34 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
         </header>
 
         <header className={styles.mobileHeader}>
-          <Link href={brandHref} className={styles.mobileBrand} aria-label={brandLabel} title={brandLabel}>
+          <Link href={isPrivateRoute ? (isAdminRoute ? "/jasa-desain/admin" : "/jasa-desain/desainer") : "/jasa-desain"} className={styles.mobileBrand}>
             <Image src="/logo_brand.png" alt="" width={34} height={34}/>
             <span><strong>Kiki Kreator</strong><small>{isAdminRoute ? "Admin Jasa Desain" : isDesignerRoute ? "Tim Desain" : "Jasa Desain"}</small></span>
           </Link>
-          <div className="flex items-center gap-2">
-            {isPrivateRoute && <SignOutButton/>}
-            <button type="button" className={styles.mobileMenuButton} onClick={() => setMobileOpen(true)} aria-label="Buka menu" aria-expanded={mobileOpen}><Menu size={21}/></button>
+          <div className={styles.mobileHeaderActions}>
+            {supportsMonthFilter && <div className={styles.mobileMonthControl}>
+              <button
+                type="button"
+                className={styles.mobileMonthButton}
+                onClick={() => setMobileMonthOpen((open) => !open)}
+                aria-label="Pilih bulan"
+                aria-expanded={mobileMonthOpen}
+                aria-controls="mobile-month-popover"
+                title="Filter bulan"
+              >
+                <CalendarDays size={19}/>
+              </button>
+              {mobileMonthOpen && <div className={styles.mobileMonthPopover} id="mobile-month-popover">
+                <label htmlFor="mobile-month-select">Periode</label>
+                <select id="mobile-month-select" value={monthFilterValue} onChange={(event) => changeMonth(event.target.value)}>
+                  <option value="all">Semua periode</option>
+                  {monthOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+                </select>
+              </div>}
+            </div>}
+            <button type="button" className={styles.mobileMenuButton} onClick={() => { setMobileMonthOpen(false); setMobileOpen(true); }} aria-label="Buka menu" aria-expanded={mobileOpen}><Menu size={21}/></button>
           </div>
         </header>
-        {supportsMonthFilter && <div className={styles.mobileMonthBar}><label><span>Periode</span><select value={monthFilterValue} onChange={(event) => changeMonth(event.target.value)}><option value="all">Semua periode</option>{monthOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label></div>}
 
         <main className={`${styles.content} ${isAdminRoute ? styles.adminContent : ""}`}>{children}</main>
       </div>
@@ -288,14 +304,20 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
         <div className={styles.mobileOverlay} role="presentation" onClick={() => setMobileOpen(false)}>
           <aside className={styles.mobileDrawer} role="dialog" aria-modal="true" aria-label="Menu Jasa Desain" onClick={(event) => event.stopPropagation()}>
             <div className={styles.drawerTop}>
-              <Link href={brandHref} className={styles.brand} aria-label={brandLabel} title={brandLabel} onClick={() => setMobileOpen(false)}>
+              <Link href={isPrivateRoute ? (isAdminRoute ? "/jasa-desain/admin" : "/jasa-desain/desainer") : "/jasa-desain"} className={styles.brand} onClick={() => setMobileOpen(false)}>
                 <Image src="/logo_brand.png" alt="Kiki Kreator" width={39} height={39}/>
                 <span><strong>Kiki Kreator</strong><small>{isAdminRoute ? "Admin Jasa Desain" : isDesignerRoute ? "Tim Desain" : "Jasa Desain"}</small></span>
               </Link>
               <button type="button" className={styles.closeDrawer} onClick={() => setMobileOpen(false)} aria-label="Tutup menu"><X size={20}/></button>
             </div>
             <SidebarNavigation onNavigate={() => setMobileOpen(false)} monthFilterValue={monthFilterValue} adminCounts={adminCounts}/>
-            <div className={styles.drawerBottom}><Link href="/jasa-desain" onClick={() => setMobileOpen(false)}>Lihat halaman publik <ArrowUpRight size={14}/></Link></div>
+            <div className={styles.drawerBottom}>
+              <Link href="/jasa-desain" onClick={() => setMobileOpen(false)}>
+                {isPrivateRoute ? "Lihat halaman publik" : "Kembali ke Kiki Kreator"}
+                <ArrowUpRight size={14}/>
+              </Link>
+              {isPrivateRoute && <SignOutButton/>}
+            </div>
           </aside>
         </div>
       )}

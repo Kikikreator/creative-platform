@@ -236,7 +236,6 @@
   outline: none;
 }
 .monthFilter select:focus { border-color: #71B976; box-shadow: 0 0 0 3px #EAF6EB; }
-.mobileMonthBar { display: none; }
 .adminContent :global(input),
 .adminContent :global(select),
 .adminContent :global(textarea) {
@@ -248,19 +247,6 @@
 .adminContent :global(label > span) {
   font-size: 12px;
 }
-@media (max-width: 700px) {
-  .mobileMonthBar {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    border-bottom: 1px solid #EDF1ED;
-    padding: 8px 16px;
-    background: #fff;
-  }
-  .mobileMonthBar label { display: inline-flex; align-items: center; gap: 8px; color: #68766A; font-size: 11px; font-weight: 650; }
-  .mobileMonthBar select { max-width: 190px; height: 34px; border: 1px solid #E2EAE2; border-radius: 8px; padding: 0 8px; background: #fff; color: #344336; font-size: 12px; }
-}
-
 .workspace .adminContent [class~="text-[7px]"] { font-size: 10px !important; }
 .workspace .adminContent [class~="text-[8px]"],
 .workspace .adminContent [class~="text-[9px]"] { font-size: 11px !important; }
@@ -323,7 +309,6 @@
   .content { padding: 20px 15px 105px; }
   .sidebarToggle { display: none; }
   .mobileHeader { border-bottom-color: #E6ECE6; background: rgba(255,255,255,.97); }
-  .mobileMonthBar { border-bottom-color: #E7ECE7; background: #fff; }
 }
 
 /* Shared control and surface language for every Jasa Desain route only. */
@@ -347,8 +332,7 @@
 
 
 /* Shared topbar typography: period selector and sign-out stay compact on every Jasa Desain route. */
-.workspace .monthFilter select,
-.workspace .mobileMonthBar select {
+.workspace .monthFilter select {
   font-size: 11px !important;
   font-weight: 650;
   line-height: 1.2;
@@ -379,7 +363,6 @@
 .workspace .signOutButton { font-size: 10px !important; }
 @media (max-width: 700px) {
   .workspace .signOutButton { min-height: 44px !important; }
-  .workspace .mobileMonthBar select { font-size: 11px !important; }
 }
 
 /* Shared shell refinement: calm neutral canvas, clear navigation and consistent spacing. */
@@ -417,4 +400,86 @@
   .mobileBottomNav { border-top-color: #e4ebe4; }
   .mobileBottomNav a { color: #6f7c70; font-size: 10px; }
   .mobileBottomNav a.mobileNavActive { background: #edf7ed; color: #005e06; }
+}
+
+
+/* Mobile workspace controls: calendar filter beside the drawer toggle and sign-out inside the drawer footer. */
+@media (max-width: 700px) {
+  .mobileHeaderActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mobileMonthControl {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
+
+  .mobileMonthButton {
+    display: inline-flex;
+    width: 39px;
+    height: 39px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #E7EEE7;
+    border-radius: 11px;
+    background: #fff;
+    color: #405442;
+    cursor: pointer;
+  }
+
+  .mobileMonthButton:hover,
+  .mobileMonthButton[aria-expanded="true"] {
+    border-color: #B9DDBB;
+    background: #F2F9F2;
+    color: #005E06;
+  }
+
+  .mobileMonthButton:focus-visible {
+    outline: 3px solid rgba(23,181,34,.18);
+    outline-offset: 2px;
+  }
+
+  .mobileMonthPopover {
+    position: absolute;
+    top: calc(100% + 9px);
+    right: 0;
+    z-index: 50;
+    width: min(248px, calc(100vw - 32px));
+    padding: 13px;
+    border: 1px solid #E3EBE3;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 14px 34px rgba(17, 40, 19, .14);
+  }
+
+  .mobileMonthPopover label {
+    display: block;
+    margin-bottom: 8px;
+    color: #536455;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .mobileMonthPopover select {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid #DCE7DC;
+    border-radius: 9px;
+    padding: 0 10px;
+    background: #fff;
+    color: #26372A;
+    font-size: 16px !important;
+  }
+
+  .drawerBottom .signOutButton {
+    width: 100%;
+    min-height: 44px !important;
+    justify-content: flex-start;
+    margin-top: 12px;
+    padding-inline: 12px;
+    font-size: 12px !important;
+  }
 }
