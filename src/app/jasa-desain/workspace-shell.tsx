@@ -189,6 +189,14 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
 
   const isDesignerRoute = pathname.startsWith("/jasa-desain/desainer");
   const isPrivateRoute = isAdminRoute || isDesignerRoute;
+  // Pada halaman publik, logo menjadi pintasan ke login internal admin/desainer.
+  // Navigasi Beranda tetap tersedia secara terpisah.
+  const brandHref = isPrivateRoute
+    ? (isAdminRoute ? "/jasa-desain/admin" : "/jasa-desain/desainer")
+    : "/jasa-desain/login";
+  const brandLabel = isPrivateRoute
+    ? "Kembali ke ruang kerja"
+    : "Masuk ke ruang kerja admin atau desainer";
   const supportsMonthFilter =
     pathname === "/jasa-desain/admin" ||
     pathname.startsWith("/jasa-desain/admin/pesanan") ||
@@ -234,7 +242,7 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
         <MonthFilterSync pathname={pathname} onMonthChange={setMonthFilterValue} />
       </Suspense>
       <aside className={styles.sidebar}>
-        <Link href={isPrivateRoute ? (isAdminRoute ? "/jasa-desain/admin" : "/jasa-desain/desainer") : "/jasa-desain"} className={styles.brand}>
+        <Link href={brandHref} className={styles.brand} aria-label={brandLabel} title={brandLabel}>
           <Image src="/logo_brand.png" alt="Kiki Kreator" width={42} height={42} priority />
           <span><strong>Kiki Kreator</strong><small>{isAdminRoute ? "Admin Jasa Desain" : isDesignerRoute ? "Tim Desain" : "Jasa Desain"}</small></span>
         </Link>
@@ -262,7 +270,7 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
         </header>
 
         <header className={styles.mobileHeader}>
-          <Link href={isPrivateRoute ? (isAdminRoute ? "/jasa-desain/admin" : "/jasa-desain/desainer") : "/jasa-desain"} className={styles.mobileBrand}>
+          <Link href={brandHref} className={styles.mobileBrand} aria-label={brandLabel} title={brandLabel}>
             <Image src="/logo_brand.png" alt="" width={34} height={34}/>
             <span><strong>Kiki Kreator</strong><small>{isAdminRoute ? "Admin Jasa Desain" : isDesignerRoute ? "Tim Desain" : "Jasa Desain"}</small></span>
           </Link>
@@ -280,7 +288,7 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
         <div className={styles.mobileOverlay} role="presentation" onClick={() => setMobileOpen(false)}>
           <aside className={styles.mobileDrawer} role="dialog" aria-modal="true" aria-label="Menu Jasa Desain" onClick={(event) => event.stopPropagation()}>
             <div className={styles.drawerTop}>
-              <Link href={isPrivateRoute ? (isAdminRoute ? "/jasa-desain/admin" : "/jasa-desain/desainer") : "/jasa-desain"} className={styles.brand} onClick={() => setMobileOpen(false)}>
+              <Link href={brandHref} className={styles.brand} aria-label={brandLabel} title={brandLabel} onClick={() => setMobileOpen(false)}>
                 <Image src="/logo_brand.png" alt="Kiki Kreator" width={39} height={39}/>
                 <span><strong>Kiki Kreator</strong><small>{isAdminRoute ? "Admin Jasa Desain" : isDesignerRoute ? "Tim Desain" : "Jasa Desain"}</small></span>
               </Link>
