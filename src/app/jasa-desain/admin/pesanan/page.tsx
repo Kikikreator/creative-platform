@@ -97,12 +97,12 @@ export default async function AdminDesignOrdersPage({ searchParams }: Props) {
   return (
     <div className="w-full space-y-5 text-[#17211A]">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="text-2xl font-bold tracking-tight">Permintaan pesanan</h1><p className="mt-1 text-[13px] text-[#68766A]">Antrian yang belum ditangani selalu ditampilkan. Riwayat proyek mengikuti periode {period.label}.</p></div>
-        <div className="rounded-lg border border-[#E5ECE5] bg-white px-4 py-3 text-right"><strong className="block text-xl font-bold text-[#087D17]">{pendingCount}</strong><span className="text-[11px] text-[#718073]">perlu ditinjau</span></div>
+        <div><h1 className="text-2xl font-bold tracking-tight">Permintaan pesanan</h1></div>
+
       </header>
       {pendingResult.error || convertedResult.error || ordersResult.error || invoicesResult.error
-        ? <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-[12px] text-red-700">Data pesanan belum dapat dimuat: {[pendingResult.error?.message,convertedResult.error?.message,ordersResult.error?.message,invoicesResult.error?.message].filter(Boolean).join(" · ")}</div>
-        : <OrderRequestManager requests={requests} designers={selectableDesigners} dpPercentage={dpPercentage} pendingCount={pendingCount}/>}
+        ? <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-[12px] text-red-700">Data pesanan belum dapat dimuat: {[pendingResult.error?.message, convertedResult.error?.message, ordersResult.error?.message, invoicesResult.error?.message].filter(Boolean).join(" · ")}</div>
+        : <OrderRequestManager requests={requests} designers={selectableDesigners} dpPercentage={dpPercentage} pendingCount={pendingCount} />}
     </div>
   );
 }
