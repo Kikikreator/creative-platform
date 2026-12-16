@@ -75,7 +75,7 @@ export default async function DesignServiceDetailPage({ params }: Props) {
       const { data: packageRows, error: packageError } = await supabase
         .from("design_packages")
         .select("id, service_id, name, slug, description, price, output_summary, estimated_days, free_revision_count, additional_revision_fee, deliverable_formats, features, is_featured, sort_order, is_active")
-        .eq("service_id", serviceRow.id)
+        .eq("service_id", service.id)
         .eq("is_active", true)
         .order("sort_order", { ascending: true });
 
@@ -112,10 +112,12 @@ export default async function DesignServiceDetailPage({ params }: Props) {
           <div className={styles.grid}>
             {packages.map((item) => (
               <article className={`${styles.card} ${item.is_featured ? styles.featured : ""}`} key={item.id}>
-                {item.is_featured && (
-                  <span className={styles.recommended}>Rekomendasi</span>
-                )}
-                <h3>{item.name}</h3>
+                <div className={styles.packageTitleRow}>
+                  <h3>{item.name}</h3>
+                  {item.is_featured && (
+                    <span className={styles.recommended}>Rekomendasi</span>
+                  )}
+                </div>
                 {item.description && <p className={styles.description}>{item.description}</p>}
                 <div className={styles.price}>{formatIDR(item.price)}</div>
                 <div className={styles.facts}>
