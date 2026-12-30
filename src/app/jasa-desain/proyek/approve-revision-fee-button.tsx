@@ -6,9 +6,10 @@ import { CheckCircle2, LoaderCircle } from "lucide-react";
 import { useDesignFeedback } from "../ui/design-feedback-provider";
 
 export default function ApproveRevisionFeeButton({
-  revisionId,
+  revisionId, fee,
 }: {
   revisionId: string;
+  fee: number;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -17,19 +18,18 @@ export default function ApproveRevisionFeeButton({
 
   async function approve() {
     if (busy) return;
+    setBusy(true);
+    try {
     const accepted = await confirm({
       title: "Setujui biaya revisi?",
-      message:
-        "Setelah disetujui, sistem akan menerbitkan invoice biaya revisi. Pastikan nominal dan rincian revisi sudah sesuai.",
+      message: `Setelah disetujui, sistem menerbitkan invoice Rp${Number(fee).toLocaleString("id-ID")}. Revisi dikerjakan setelah pembayaran terverifikasi.`,
       confirmLabel: "Setujui biaya",
       cancelLabel: "Periksa kembali",
       tone: "primary",
     });
     if (!accepted) return;
 
-    setBusy(true);
     setMessage("");
-    try {
       const response = await fetch(
         "/api/jasa-desain/revisions/approve-fee",
         {
@@ -50,6 +50,7 @@ export default function ApproveRevisionFeeButton({
         title: "Biaya revisi disetujui",
         message: successMessage,
       });
+      router.push(`/jasa-desain/proyek/pembayaran?invoice=${encodeURIComponent(result.invoiceId)}`);
       router.refresh();
     } catch (error) {
       const errorMessage =

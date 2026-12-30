@@ -451,6 +451,7 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
             <div className={styles.summaryLine}><span>Harga awal</span><strong>{pricingMode === "custom" ? "Menunggu penawaran" : selectedPackage ? formatIDR(selectedPackage.price) : "-"}</strong></div>
             <div className={styles.summaryLine}><span>Estimasi</span><strong>{pricingMode === "custom" ? "Dikonfirmasi admin" : selectedPackage ? `${selectedPackage.estimated_days} hari kerja` : "-"}</strong></div>
             <div className={styles.summaryLine}><span>Revisi gratis</span><strong>{pricingMode === "custom" ? "Sesuai penawaran" : selectedPackage ? `${selectedPackage.free_revision_count} kali` : "-"}</strong></div>
+            <div className={styles.summaryLine}><span>Revisi tambahan</span><strong>{pricingMode === "custom" ? "Sesuai penawaran" : selectedPackage ? `${formatIDR(selectedPackage.additional_revision_fee)} / kali` : "-"}</strong></div>
           </div>
           <div className={styles.privacyCard}><ShieldCheck size={18} /><strong>Data dan referensi privat</strong><p>Informasi pemesan dan file referensi tidak ditampilkan kepada pengunjung lain.</p></div>
         </aside>

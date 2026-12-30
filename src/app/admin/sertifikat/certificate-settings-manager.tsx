@@ -4,13 +4,15 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEve
 import { createClient } from "@/lib/supabase/client";
 import { fitCertificateName } from "@/lib/certificates/name-layout";
 import {
-  AlignCenter, AlignLeft, AlignRight, CheckCircle2, CircleAlert, FileImage, ImagePlus, LoaderCircle, Move, Save,
+  AlignCenter, AlignLeft, AlignRight, CheckCircle2, CircleAlert, ChevronDown, FileImage, LoaderCircle, Move, Save,
   UploadCloud,
 } from "lucide-react";
 
 const BUCKET = "course-certificate-templates";
-const inputClass = "mt-1.5 h-11 w-full rounded-xl bg-[#F7F6FB] px-3.5 text-sm text-[#241B39] shadow-inner shadow-[#30204A]/[0.025] outline-none ring-1 ring-inset ring-[#ECE8F4] transition focus:bg-white focus:ring-2 focus:ring-violet-300";
-const labelClass = "block text-xs font-bold text-[#51476B]";
+const inputClass = "mt-1.5 block h-11 w-full min-w-0 rounded-xl bg-[#F7F6FB] px-3.5 text-sm text-[#241B39] shadow-inner shadow-[#30204A]/[0.025] outline-none ring-1 ring-inset ring-[#ECE8F4] transition focus:bg-white focus:ring-2 focus:ring-violet-300";
+const labelClass = "block min-w-0 text-[13px] font-semibold text-[#51476B]";
+const sectionTitleClass = "text-base font-bold text-[#261E3C]";
+const uploadButtonClass = "certificate-upload-button inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-4 font-semibold text-white shadow-[0_4px_12px_rgba(109,40,217,.14)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50";
 const defaultBox = { x: 0.22, y: 0.39, width: 0.56, height: 0.15 };
 
 type NameBox = { x: number; y: number; width: number; height: number };
@@ -175,7 +177,7 @@ export default function CertificateSettingsManager({ courses, tasks, settings, i
       setTemplateUrl(signed?.signedUrl ?? objectUrl);
       if (signed?.signedUrl) URL.revokeObjectURL(objectUrl);
       setTemplateName(file.name);
-      setNotice("Desain berhasil diunggah. Atur kotak nama pada preview, lalu simpan pengaturan.");
+      setNotice("Desain diunggah. Atur area nama, lalu simpan.");
     } catch (uploadError: any) {
       URL.revokeObjectURL(objectUrl);
       setError(uploadError?.message || "Template gagal diunggah.");
@@ -263,13 +265,12 @@ export default function CertificateSettingsManager({ courses, tasks, settings, i
       return;
     }
 
-    setNotice("Pengaturan sertifikat, posisi, dan perataan nama berhasil disimpan.");
+    setNotice("Pengaturan sertifikat berhasil disimpan.");
     window.location.reload();
     setSaving(false);
   }
 
   const activeCertificates = issuedCertificates.filter((item) => item.course_id === courseId && !item.revoked_at).length;
-  const selectedFinalTask = courseTasks.find((task) => task.id === finalTaskId);
   const enableReady = Boolean(selectedCourse && publishedRequiredTasks.length > 0 && finalTaskId && issuerName.trim() && templatePath);
   const previewLayout = useMemo(() => {
     if (!templateWidth || !templateHeight) return null;
@@ -285,124 +286,219 @@ export default function CertificateSettingsManager({ courses, tasks, settings, i
     return fitCertificateName(previewName, box.width * previewWidth, box.height * (previewWidth * templateHeight / templateWidth), maxFontSize * scale, minFontSize * scale, measure);
   }, [box.height, box.width, fontBold, fontFamily, maxFontSize, minFontSize, mounted, previewName, previewWidth, templateHeight, templateWidth]);
 
+  const hasPreview = Boolean(templateUrl && templateWidth > 0 && templateHeight > 0);
+
   return (
-    <main className="certificate-settings-manager mx-auto w-full max-w-[1500px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        
-      </header>
+    <div className="certificate-settings-manager mx-auto w-full max-w-[1500px] space-y-4">
+      {error && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl bg-rose-50 px-4 py-3 text-sm leading-5 text-rose-700">
+          <CircleAlert size={16} className="mt-0.5 shrink-0" />{error}
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="flex items-start gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm leading-5 text-emerald-700">
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0" />{notice}
+        </div>
+      )}
 
-      <section className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl bg-white p-5 shadow-[0_8px_26px_rgba(47,30,82,.055)]"><p className="text-xs text-[#938BA5]">Total kelas</p><p className="mt-2 text-3xl font-extrabold text-[#211A37]">{courses.length}</p><p className="mt-1 text-[10px] text-[#A49DB2]">Kelas di platform</p></div>
-        <div className="rounded-2xl bg-white p-5 shadow-[0_8px_26px_rgba(47,30,82,.055)]"><p className="text-xs text-[#938BA5]">Sertifikat diterbitkan</p><p className="mt-2 text-3xl font-extrabold text-[#211A37]">{issuedCertificates.filter((item) => !item.revoked_at).length}</p><p className="mt-1 text-[10px] text-[#A49DB2]">Seluruh kelas</p></div>
-        <div className="rounded-2xl bg-white p-5 shadow-[0_8px_26px_rgba(47,30,82,.055)]"><p className="text-xs text-[#938BA5]">Kelas aktif sertifikat</p><p className="mt-2 text-3xl font-extrabold text-[#211A37]">{settings.filter((item) => item.enabled).length}</p><p className="mt-1 text-[10px] text-[#A49DB2]">Pengaturan telah diaktifkan</p></div>
-      </section>
+      <section className="rounded-2xl bg-white p-4 shadow-[0_8px_26px_rgba(47,30,82,.055)] sm:p-6">
+        <div className="border-b border-[#F0ECF6] pb-5">
+          <label className={labelClass}>
+            Pilih kelas
+            <select value={courseId} onChange={(event) => changeCourse(event.target.value)} className={`${inputClass} max-w-lg`}>
+              <option value="">Pilih kelas</option>
+              {courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
+            </select>
+          </label>
+        </div>
 
-      {error && <div className="flex items-start gap-2 rounded-2xl bg-rose-50 px-4 py-3 text-xs leading-5 text-rose-700"><CircleAlert size={15} className="mt-0.5 shrink-0"/>{error}</div>}
-      {notice && <div className="flex items-start gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-700"><CheckCircle2 size={15} className="mt-0.5 shrink-0"/>{notice}</div>}
-
-      <section className="rounded-[26px] bg-white p-5 shadow-[0_12px_34px_rgba(47,30,82,.065)] sm:p-7">
-        <label className={labelClass}>Pilih kelas<select value={courseId} onChange={(event) => changeCourse(event.target.value)} className={`${inputClass} max-w-xl`}><option value="">Pilih kelas</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select></label>
-        {!selectedCourse ? <div className="mt-6 rounded-2xl bg-[#F8F6FC] p-6 text-sm text-[#938BA5]">Belum ada kelas yang dapat diatur.</div> : <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(310px,.82fr)_minmax(0,1.5fr)]">
-          <div className="space-y-5">
-            <div className="rounded-2xl bg-[#F8F6FC] p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-extrabold text-[#33284D]">Aktifkan penerbitan otomatis</p><p className="mt-1 text-[10px] leading-5 text-[#938BA5]">Sertifikat diterbitkan setelah semua syarat kelulusan dan ulasan terpenuhi.</p></div><div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  role="switch"
-                  onClick={() => setEnabled((value) => !value)}
-                  aria-label="Aktifkan penerbitan otomatis"
-                  aria-checked={enabled}
-                  aria-pressed={enabled}
-                  data-state={enabled ? "on" : "off"}
-                  className="certificate-auto-toggle"
-                >
-                  <span className="certificate-auto-toggle__thumb" />
-                </button>
-                <span
-                  className={`certificate-auto-toggle__label ${enabled ? "is-on" : "is-off"}`}
-                  aria-live="polite"
-                >
-                  {enabled ? "Aktif" : "Nonaktif"}
-                </span>
-              </div></div></div>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-              <label className={labelClass}>Nilai minimum kelulusan (%)<input type="number" min="1" max="100" step="1" value={passingScore} onChange={(event) => setPassingScore(event.target.value)} className={inputClass}/><span className="mt-1 block text-[10px] font-normal text-[#A29AAF]">Nilai tugas dibandingkan secara proporsional dengan nilai maksimal tugas.</span></label>
-              <label className={labelClass}>Tugas Akhir *<select value={finalTaskId} onChange={(event) => setFinalTaskId(event.target.value)} className={inputClass}><option value="">Pilih tugas akhir</option>{publishedRequiredTasks.map((task) => <option key={task.id} value={task.id}>{task.title} · maks. {task.max_score}</option>)}</select><span className="mt-1 block text-[10px] font-normal text-[#A29AAF]">Tugas wajib lainnya otomatis dihitung sebagai Tugas Bab.</span></label>
-            </div>
-            {publishedRequiredTasks.length === 0 && <div className="rounded-xl bg-amber-50 px-4 py-3 text-xs text-amber-800">Belum ada tugas wajib yang dipublikasikan. Buat tugas terlebih dahulu di Manajemen Tugas.</div>}
-            {selectedFinalTask && <div className="rounded-xl bg-violet-50 px-4 py-3 text-xs text-violet-800"><CheckCircle2 size={14} className="mr-2 inline"/>Tugas Akhir: <strong>{selectedFinalTask.title}</strong>.</div>}
-            {finalTaskId && !enabled && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800"><strong>Tugas Akhir sudah dipilih, tetapi sertifikat masih nonaktif.</strong> Penetapan Tugas Akhir tidak otomatis mengaktifkan alur sertifikat. Aktifkan tombol <strong>Aktifkan penerbitan otomatis</strong> di atas, pastikan desain sertifikat sudah diunggah, lalu klik <strong>Simpan pengaturan sertifikat</strong>. Sebelum itu, peserta tidak akan mendapat tombol pengajuan sertifikat.</div>}
-            <div className="border-t border-[#F0ECF6] pt-5"><p className="text-sm font-extrabold text-[#302647]">Identitas penerbit</p><div className="mt-4 space-y-3"><label className={labelClass}>Nama penerbit<input value={issuerName} onChange={(event) => setIssuerName(event.target.value)} maxLength={120} className={inputClass}/></label><label className={labelClass}>Jabatan penerbit<input value={issuerTitle} onChange={(event) => setIssuerTitle(event.target.value)} maxLength={100} className={inputClass}/></label><label className={labelClass}>Nama penandatangan (opsional)<input value={signatureName} onChange={(event) => setSignatureName(event.target.value)} maxLength={120} className={inputClass}/></label></div></div>
-            <div className="rounded-2xl bg-[#FAF9FC] p-4"><p className="text-xs font-extrabold text-[#33284D]">Status template</p><div className="mt-2 flex items-center gap-2 text-xs">{templatePath ? <><CheckCircle2 size={15} className="text-emerald-600"/><span className="font-semibold text-emerald-700">Desain sudah diunggah</span></> : <><CircleAlert size={15} className="text-amber-600"/><span className="font-semibold text-amber-700">Belum ada desain</span></>}</div><p className="mt-2 break-all text-[10px] leading-5 text-[#9A92A9]">{templateName || templatePath || "Unggah desain PNG/JPG yang bagian namanya masih kosong."}</p></div>
+        {!selectedCourse ? (
+          <div className="py-10 text-center text-sm text-[#746B86]">
+            {courses.length ? "Pilih kelas untuk mengatur sertifikat." : "Belum ada kelas yang dapat diatur."}
           </div>
-
-          <div className="space-y-4">
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h2 className="text-base font-extrabold text-[#261E3C]">Studio template sertifikat</h2><p className="mt-1 text-xs leading-5 text-[#938BA5]">Seret kotak ungu ke area nama kosong. Tarik sudut kanan bawah untuk mengubah ukuran.</p></div><div className="flex flex-wrap gap-2"><input ref={fileInputRef} type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" onChange={uploadTemplate} className="hidden"/><button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading || !courseId} className="certificate-upload-button inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-gradient-to-r from-violet-700 to-fuchsia-600 px-3.5 text-[12px] font-semibold text-white shadow-[0_4px_12px_rgba(109,40,217,.14)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50">{uploading ? <LoaderCircle size={15} className="animate-spin"/> : <UploadCloud size={15}/>} {templatePath ? "Ganti desain" : "Unggah desain"}</button></div></div>
-            {templateUrl && templateWidth > 0 && templateHeight > 0 ? <>
-              <div className="overflow-hidden rounded-2xl bg-[#F0EDF6] p-3 sm:p-4">
-                <div ref={previewRef} className="relative mx-auto w-full max-w-[900px] touch-none select-none overflow-hidden rounded-lg bg-white shadow-[0_14px_34px_rgba(38,24,64,.15)]" style={{ aspectRatio: `${templateWidth} / ${templateHeight}` }} onPointerMove={moveBox} onPointerUp={() => setDragState(null)} onPointerCancel={() => setDragState(null)}>
-                  <img src={templateUrl} alt="Preview desain sertifikat" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-fill"/>
-                  <div onPointerDown={(event) => startDrag(event, "move")} className="absolute flex cursor-move items-center justify-center overflow-visible rounded-md border-2 border-dashed border-violet-600 bg-violet-500/10 shadow-[0_0_0_9999px_rgba(20,12,38,.035)]" style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%`, touchAction: "none" }}>
-                    <div
-                      className="pointer-events-none flex h-full w-full flex-col justify-center overflow-hidden px-1"
-                      style={{
-                        color: fontColor,
-                        fontFamily: cssFontFamily(fontFamily),
-                        fontWeight: fontBold ? 700 : 400,
-                        fontSize: `${previewLayout?.fontSize ?? 18}px`,
-                        lineHeight: `${previewLayout?.lineHeight ?? 21}px`,
-                        // Setiap baris harus selebar area nama agar text-align
-                        // benar-benar menggeser teks ke kiri/tengah/kanan.
-                        alignItems: "stretch",
-                        textAlign: nameAlignment,
-                      }}
-                    >
-                      {(previewLayout?.lines ?? [previewName || "Nama Peserta"]).map((line, index) => <span key={`${index}-${line}`} className="block w-full max-w-full whitespace-nowrap">{line}</span>)}
+        ) : (
+          <div className="grid min-w-0 items-start gap-6 pt-5 xl:grid-cols-[minmax(270px,0.9fr)_minmax(0,1.6fr)] xl:gap-7">
+            <div className="min-w-0 space-y-5">
+              <section aria-labelledby="certificate-graduation-title" className="space-y-4">
+                <h2 id="certificate-graduation-title" className={sectionTitleClass}>Pengaturan kelulusan</h2>
+                <div className="rounded-xl border border-[#EFEBF5] bg-[#FAF9FC] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-semibold text-[#33284D]">Penerbitan otomatis</p>
+                      <p className="mt-1 text-xs text-[#746B86]">{enabled ? "Terbit setelah lulus dan ulasan terpenuhi." : "Penerbitan sertifikat nonaktif."}</p>
                     </div>
-                    <span className="pointer-events-none absolute -top-6 left-0 inline-flex items-center gap-1 rounded-md bg-violet-700 px-2 py-1 text-[9px] font-bold text-white shadow"><Move size={10}/> AREA NAMA</span>
-                    <button type="button" aria-label="Ubah ukuran kotak nama" onPointerDown={(event) => startDrag(event, "resize")} className="absolute -bottom-2 -right-2 h-5 w-5 cursor-nwse-resize rounded-full border-2 border-white bg-violet-700 shadow-lg"/>
+                    <button
+                      type="button"
+                      role="switch"
+                      onClick={() => setEnabled((value) => !value)}
+                      aria-label="Aktifkan penerbitan otomatis"
+                      aria-checked={enabled}
+                      aria-pressed={enabled}
+                      data-state={enabled ? "on" : "off"}
+                      className="certificate-auto-toggle shrink-0"
+                    >
+                      <span className="certificate-auto-toggle__thumb" />
+                    </button>
                   </div>
                 </div>
-              </div>
-              <div className="grid gap-4 rounded-2xl bg-[#FAF9FC] p-4 sm:grid-cols-2">
-                <label className={labelClass}>Nama contoh untuk preview<input value={previewName} onChange={(event) => setPreviewName(event.target.value)} maxLength={160} className={inputClass} placeholder="Contoh: Gita Nas tria"/></label>
-                <div className="flex items-end"><p className="text-[10px] leading-5 text-[#938BA5]">Preview memakai perhitungan ukuran yang sama dengan PDF. Coba nama pendek, sedang, dan panjang sebelum menyimpan.</p></div>
-                <label className={labelClass}>Warna nama<input type="color" value={fontColor} onChange={(event) => setFontColor(event.target.value)} className="mt-1.5 h-11 w-full cursor-pointer rounded-xl bg-[#F7F6FB] p-1.5 ring-1 ring-inset ring-[#ECE8F4]"/></label>
-                <label className={labelClass}>Jenis font<select value={fontFamily} onChange={(event) => setFontFamily(event.target.value)} className={inputClass}><option value="Helvetica">Sans-serif (Helvetica)</option><option value="TimesRoman">Serif (Times Roman)</option><option value="Courier">Monospace (Courier)</option></select></label>
-                <div className="sm:col-span-2">
-                  <span className={labelClass}>Perataan nama peserta</span>
-                  <div className="mt-1.5 grid grid-cols-3 gap-2 rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-inset ring-[#ECE8F4]">
-                    {([
-                      { value: "left", label: "Rata kiri", Icon: AlignLeft },
-                      { value: "center", label: "Rata tengah", Icon: AlignCenter },
-                      { value: "right", label: "Rata kanan", Icon: AlignRight },
-                    ] as const).map(({ value, label, Icon }) => (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() => setNameAlignment(value)}
-                        aria-pressed={nameAlignment === value}
-                        className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg px-2 text-xs font-semibold transition ${nameAlignment === value ? "bg-violet-700 text-white shadow-sm" : "text-[#625875] hover:bg-violet-50 hover:text-violet-800"}`}
-                      >
-                        <Icon size={15} />
-                        <span>{label}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mt-1.5 text-[10px] leading-5 text-[#938BA5]">Perataan diterapkan pada nama di dalam area yang sudah kamu atur pada preview.</p>
+
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+                  <label className={labelClass}>
+                    Nilai minimum kelulusan (%)
+                    <input type="number" min="1" max="100" step="1" value={passingScore} onChange={(event) => setPassingScore(event.target.value)} className={inputClass} />
+                  </label>
+                  <label className={labelClass}>
+                    Tugas akhir *
+                    <select value={finalTaskId} onChange={(event) => setFinalTaskId(event.target.value)} className={inputClass}>
+                      <option value="">Pilih tugas akhir</option>
+                      {publishedRequiredTasks.map((task) => <option key={task.id} value={task.id}>{task.title} · maks. {task.max_score}</option>)}
+                    </select>
+                    <span className="mt-1.5 block text-xs font-normal leading-5 text-[#746B86]">Tugas wajib lainnya menjadi Tugas Bab.</span>
+                  </label>
                 </div>
-                <label className={labelClass}>Ukuran minimum (pt)<input type="number" min="8" max="120" value={minFontSize} onChange={(event) => setMinFontSize(Number(event.target.value))} className={inputClass}/></label>
-                <label className={labelClass}>Ukuran maksimum (pt)<input type="number" min="8" max="120" value={maxFontSize} onChange={(event) => setMaxFontSize(Number(event.target.value))} className={inputClass}/></label>
-                <label className="flex items-center gap-3 rounded-xl bg-white px-3 py-3 text-xs font-bold text-[#51476B] shadow-sm sm:col-span-2"><input type="checkbox" checked={fontBold} onChange={(event) => setFontBold(event.target.checked)} className="h-4 w-4 accent-violet-600"/> Gunakan huruf tebal</label>
+                {publishedRequiredTasks.length === 0 && (
+                  <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
+                    <CircleAlert size={15} className="mt-0.5 shrink-0" />
+                    Publikasikan tugas wajib terlebih dahulu di Manajemen Tugas.
+                  </div>
+                )}
+                {finalTaskId && !enabled && (
+                  <div className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
+                    Aktifkan penerbitan dan simpan agar peserta dapat mengajukan sertifikat.
+                  </div>
+                )}
+              </section>
+
+              <section aria-labelledby="certificate-issuer-title" className="space-y-3.5 border-t border-[#F0ECF6] pt-5">
+                <h2 id="certificate-issuer-title" className={sectionTitleClass}>Identitas penerbit</h2>
+                <label className={labelClass}>Nama penerbit<input value={issuerName} onChange={(event) => setIssuerName(event.target.value)} maxLength={120} className={inputClass} /></label>
+                <label className={labelClass}>Jabatan penerbit<input value={issuerTitle} onChange={(event) => setIssuerTitle(event.target.value)} maxLength={100} className={inputClass} /></label>
+                <label className={labelClass}>Nama penandatangan (opsional)<input value={signatureName} onChange={(event) => setSignatureName(event.target.value)} maxLength={120} className={inputClass} /></label>
+              </section>
+            </div>
+
+            <section aria-labelledby="certificate-design-title" className="min-w-0 space-y-4 border-t border-[#F0ECF6] pt-5 xl:border-l xl:border-t-0 xl:pl-7 xl:pt-0">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 id="certificate-design-title" className={sectionTitleClass}>Desain sertifikat</h2>
+                  {templateName && <p className="mt-1 break-all text-xs text-[#746B86]">{templateName}</p>}
+                </div>
+                <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" onChange={uploadTemplate} className="hidden" />
+                {hasPreview && (
+                  <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading || !courseId} className={uploadButtonClass}>
+                    {uploading ? <LoaderCircle size={16} className="animate-spin" /> : <UploadCloud size={16} />}
+                    {uploading ? "Mengunggah..." : "Ganti desain"}
+                  </button>
+                )}
               </div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {([['Posisi X', box.x, (value: number) => setBox((current) => ({ ...current, x: clamp(value / 100, 0, 1 - current.width) }))], ['Posisi Y', box.y, (value: number) => setBox((current) => ({ ...current, y: clamp(value / 100, 0, 1 - current.height) }))], ['Lebar', box.width, (value: number) => setBox((current) => ({ ...current, width: clamp(value / 100, 0.08, 1 - current.x) }))], ['Tinggi', box.height, (value: number) => setBox((current) => ({ ...current, height: clamp(value / 100, 0.06, 1 - current.y) }))]] as Array<[string, number, (value: number) => void]>).map(([label, value, setter]) => <label key={label} className={labelClass}>{label} (%)<input type="number" min="0" max="100" step="0.5" value={(value * 100).toFixed(1)} onChange={(event) => setter(Number(event.target.value || 0))} className={inputClass}/></label>)}
-              </div>
-            </> : <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#E4DDF0] bg-[#FAF9FC] px-6 py-10 text-center"><span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-violet-700"><FileImage size={27}/></span><h3 className="mt-4 text-sm font-extrabold text-[#302647]">Belum ada desain sertifikat</h3><p className="mt-2 max-w-md text-xs leading-5 text-[#938BA5]">Unggah file PNG/JPG yang sudah didesain dan sisakan area kosong untuk nama peserta. Kamu akan mengatur posisi nama langsung pada preview.</p><button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading || !courseId} className="certificate-upload-button mt-5 inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-violet-50 px-3.5 text-[12px] font-semibold text-violet-700 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-50">{uploading ? <LoaderCircle size={14} className="animate-spin"/> : <ImagePlus size={14}/>} Pilih file desain</button></div>}
-            <p className="text-[10px] leading-5 text-[#9A92A9]">Format PNG/JPG · Maksimal 10 MB · Template lama tidak dihapus agar sertifikat yang sudah terbit tetap menggunakan desain aslinya.</p>
+              {hasPreview ? (
+                <>
+                  <p className="text-xs leading-5 text-[#746B86]">Geser area nama dan tarik sudutnya untuk mengubah ukuran.</p>
+                  <div className="overflow-hidden rounded-xl border border-[#ECE8F4] bg-[#F7F6FB] p-3 sm:p-4">
+                    <div ref={previewRef} className="relative mx-auto w-full max-w-[900px] touch-none select-none overflow-hidden rounded-lg bg-white shadow-[0_14px_34px_rgba(38,24,64,.15)]" style={{ aspectRatio: `${templateWidth} / ${templateHeight}` }} onPointerMove={moveBox} onPointerUp={() => setDragState(null)} onPointerCancel={() => setDragState(null)}>
+                      <img src={templateUrl} alt="Preview desain sertifikat" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-fill"/>
+                      <div onPointerDown={(event) => startDrag(event, "move")} className="absolute flex cursor-move items-center justify-center overflow-visible rounded-md border-2 border-dashed border-violet-600 bg-violet-500/10 shadow-[0_0_0_9999px_rgba(20,12,38,.035)]" style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%`, touchAction: "none" }}>
+                        <div
+                          className="pointer-events-none flex h-full w-full flex-col justify-center overflow-hidden px-1"
+                          style={{
+                            color: fontColor,
+                            fontFamily: cssFontFamily(fontFamily),
+                            fontWeight: fontBold ? 700 : 400,
+                            fontSize: `${previewLayout?.fontSize ?? 18}px`,
+                            lineHeight: `${previewLayout?.lineHeight ?? 21}px`,
+                            // Setiap baris harus selebar area nama agar text-align
+                            // benar-benar menggeser teks ke kiri/tengah/kanan.
+                            alignItems: "stretch",
+                            textAlign: nameAlignment,
+                          }}
+                        >
+                          {(previewLayout?.lines ?? [previewName || "Nama Peserta"]).map((line, index) => <span key={`${index}-${line}`} className="block w-full max-w-full whitespace-nowrap">{line}</span>)}
+                        </div>
+                        <span className="pointer-events-none absolute -top-6 left-0 inline-flex items-center gap-1 rounded-md bg-violet-700 px-2 py-1 text-[9px] font-bold text-white shadow"><Move size={10}/> AREA NAMA</span>
+                        <button type="button" aria-label="Ubah ukuran kotak nama" onPointerDown={(event) => startDrag(event, "resize")} className="absolute -bottom-2 -right-2 h-5 w-5 cursor-nwse-resize rounded-full border-2 border-white bg-violet-700 shadow-lg"/>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4 rounded-xl border border-[#EFEBF5] bg-[#FAF9FC] p-4">
+                    <h3 className="text-sm font-bold text-[#302647]">Tampilan nama peserta</h3>
+                    <label className={labelClass}>Nama contoh<input value={previewName} onChange={(event) => setPreviewName(event.target.value)} maxLength={160} className={inputClass} placeholder="Nama Peserta" /></label>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className={labelClass}>Jenis font<select value={fontFamily} onChange={(event) => setFontFamily(event.target.value)} className={inputClass}><option value="Helvetica">Sans-serif (Helvetica)</option><option value="TimesRoman">Serif (Times Roman)</option><option value="Courier">Monospace (Courier)</option></select></label>
+                      <label className={labelClass}>Warna nama<input type="color" value={fontColor} onChange={(event) => setFontColor(event.target.value)} className="mt-1.5 block h-11 w-full cursor-pointer rounded-xl bg-white p-1.5 ring-1 ring-inset ring-[#ECE8F4]" style={{ paddingInline: 6 }} /></label>
+                      <label className={labelClass}>Ukuran minimum (pt)<input type="number" min="8" max="120" value={minFontSize} onChange={(event) => setMinFontSize(Number(event.target.value))} className={inputClass} /></label>
+                      <label className={labelClass}>Ukuran maksimum (pt)<input type="number" min="8" max="120" value={maxFontSize} onChange={(event) => setMaxFontSize(Number(event.target.value))} className={inputClass} /></label>
+                    </div>
+                    <div>
+                      <span className={labelClass}>Perataan nama</span>
+                      <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-inset ring-[#ECE8F4]">
+                        {([
+                          { value: "left", label: "Rata kiri", Icon: AlignLeft },
+                          { value: "center", label: "Rata tengah", Icon: AlignCenter },
+                          { value: "right", label: "Rata kanan", Icon: AlignRight },
+                        ] as const).map(({ value, label, Icon }) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setNameAlignment(value)}
+                            aria-label={label}
+                            aria-pressed={nameAlignment === value}
+                            className={`inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 py-2 text-xs font-semibold transition ${nameAlignment === value ? "bg-violet-700 text-white shadow-sm" : "text-[#625875] hover:bg-violet-50 hover:text-violet-800"}`}
+                          >
+                            <Icon size={15} className="shrink-0" />
+                            <span className="hidden min-[400px]:inline">{label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <label className="flex w-fit items-center gap-2.5 text-[13px] font-semibold text-[#51476B]">
+                      <input type="checkbox" checked={fontBold} onChange={(event) => setFontBold(event.target.checked)} className="h-4 w-4 accent-violet-600" /> Huruf tebal
+                    </label>
+                  </div>
+
+                  <details className="group rounded-xl border border-[#ECE8F4] bg-white">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-[13px] font-semibold text-[#51476B] marker:content-none [&::-webkit-details-marker]:hidden">
+                      Posisi dan ukuran (manual)
+                      <ChevronDown size={16} className="shrink-0 transition-transform group-open:rotate-180" />
+                    </summary>
+                    <div className="grid grid-cols-2 gap-3 border-t border-[#F0ECF6] p-4 2xl:grid-cols-4">
+                      {([['Posisi X', box.x, (value: number) => setBox((current) => ({ ...current, x: clamp(value / 100, 0, 1 - current.width) }))], ['Posisi Y', box.y, (value: number) => setBox((current) => ({ ...current, y: clamp(value / 100, 0, 1 - current.height) }))], ['Lebar', box.width, (value: number) => setBox((current) => ({ ...current, width: clamp(value / 100, 0.08, 1 - current.x) }))], ['Tinggi', box.height, (value: number) => setBox((current) => ({ ...current, height: clamp(value / 100, 0.06, 1 - current.y) }))]] as Array<[string, number, (value: number) => void]>).map(([label, value, setter]) => <label key={label} className={labelClass}>{label} (%)<input type="number" min="0" max="100" step="0.5" value={(value * 100).toFixed(1)} onChange={(event) => setter(Number(event.target.value || 0))} className={inputClass}/></label>)}
+
+                    </div>
+                  </details>
+                  <p className="text-xs text-[#746B86]">Sertifikat yang sudah terbit tetap menggunakan desain sebelumnya.</p>
+                </>
+              ) : (
+                <div className="flex min-h-[280px] flex-col items-center justify-center rounded-xl border border-dashed border-[#D9D1E5] bg-[#FAF9FC] px-4 py-9 text-center">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-50 text-violet-700"><FileImage size={24} /></span>
+                  <h3 className="mt-4 text-sm font-bold text-[#302647]">{templatePath ? "Preview belum tersedia" : "Belum ada desain sertifikat"}</h3>
+                  <p className="mt-1.5 text-xs leading-5 text-[#746B86]">PNG/JPG, maksimal 10 MB. Sisakan ruang untuk nama peserta.</p>
+                  <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading || !courseId} className={`${uploadButtonClass} mt-4`}>
+                    {uploading ? <LoaderCircle size={16} className="animate-spin" /> : <UploadCloud size={16} />}
+                    {uploading ? "Mengunggah..." : templatePath ? "Ganti desain" : "Unggah desain"}
+                  </button>
+                </div>
+              )}
+            </section>
           </div>
-        </div>}
-        {selectedCourse && <div className="mt-7 flex flex-col justify-between gap-3 border-t border-[#F0ECF6] pt-5 sm:flex-row sm:items-center"><div><p className="text-xs font-extrabold text-[#33284D]">{activeCertificates} sertifikat telah diterbitkan</p><p className="mt-1 text-[10px] text-[#938BA5]">Arsip sertifikat yang sudah terbit tidak berubah saat template diperbarui.</p></div><button type="button" onClick={() => void saveSettings()} disabled={saving || uploading || (enabled && !enableReady)} className="certificate-save-button inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-4 text-[12px] font-semibold text-white shadow-[0_4px_14px_rgba(109,40,217,.16)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto">{saving ? <LoaderCircle size={15} className="animate-spin"/> : <Save size={15}/>} Simpan pengaturan sertifikat</button></div>}
+        )}
+
+        {selectedCourse && (
+          <div className="mt-6 flex flex-col justify-between gap-3 border-t border-[#F0ECF6] pt-4 sm:flex-row sm:items-center">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-[#746B86]">{activeCertificates} sertifikat telah diterbitkan untuk kelas ini.</p>
+              {enabled && !enableReady && (
+                <p className="mt-1 text-xs font-medium text-amber-700">Lengkapi {[
+                  !publishedRequiredTasks.length || !finalTaskId ? "Tugas Akhir" : "",
+                  !issuerName.trim() ? "nama penerbit" : "",
+                  !templatePath ? "desain sertifikat" : "",
+                ].filter(Boolean).join(", ")} sebelum menyimpan.</p>
+              )}
+            </div>
+            <button type="button" onClick={() => void saveSettings()} disabled={saving || uploading || (enabled && !enableReady)} className="certificate-save-button inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-4 text-[12px] font-semibold text-white shadow-[0_4px_14px_rgba(109,40,217,.16)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto">{saving ? <LoaderCircle size={15} className="animate-spin"/> : <Save size={15}/>} {saving ? "Menyimpan..." : "Simpan pengaturan"}</button>
+          </div>
+        )}
       </section>
-    </main>
+    </div>
   );
 }

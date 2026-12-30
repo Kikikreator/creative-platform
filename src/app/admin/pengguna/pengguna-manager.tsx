@@ -2,29 +2,29 @@
 "use client";
 
 import { useConfirmDialog } from "@/components/ui/confirm-dialog-provider";
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   Users,
   BookOpen,
-  ShieldCheck,
   Search,
   RefreshCw,
   UserRound,
   Phone,
-  CalendarDays,
   Plus,
   X,
   CheckCircle2,
   LockKeyhole,
   GraduationCap,
   Ban,
-  Sparkles,
   Eye,
   MapPin,
   Target,
   Megaphone,
+  BarChart3,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 // ======================================================
@@ -52,6 +52,9 @@ export type AlumniRegionRow = {
   id: string;
   full_name: string;
   email: string | null;
+  claimed_by: string | null;
+  whatsapp_number: string | null;
+  registration_reason: string | null;
   status: string | null;
   address: string | null;
   province: string | null;
@@ -87,14 +90,12 @@ type Props = {
   initialError: string | null;
 };
 
-type FilterType = "all" | "active" | "none" | "admin";
+type FilterType = "all" | "active" | "none" | "inactive";
 
 
 const SURFACE_SHADOW =
   "0 8px 32px rgba(15, 45, 40, 0.055)";
 
-const CARD_SHADOW =
-  "0 4px 20px rgba(15, 45, 40, 0.045)";
 
 // ======================================================
 // HELPERS
@@ -147,11 +148,6 @@ type RegionFields = {
   province?: string | null;
   regency_city?: string | null;
   district?: string | null;
-};
-
-type SurveyRegionEntry = {
-  region: string | null;
-  province: string | null;
 };
 
 function toTitleCase(value: string) {
@@ -329,65 +325,134 @@ function buildBreakdown(values: Array<string | null | undefined>): BreakdownItem
   );
 }
 
-/**
- * Gabungkan profil member dan pengajuan alumni.
- * Profil diprioritaskan; pengajuan alumni dengan nama dan wilayah yang sama
- * tidak dihitung dua kali. Pengajuan yang ditolak tidak masuk survei.
- */
-function buildUniqueSurveyEntries(
+function isParticipant(member: MemberRow) {
+  return member.role === "member" && !member.roles.includes("admin") && !member.roles.includes("instructor");
+}
+
+function normalizedPhone(value: string | null | undefined) {
+  const digits = (value ?? "").replace(/\D/g, "").replace(/^62/, "0");
+  return digits.length >= 8 ? digits : "";
+}
+
+function isEligibleAlumni(request: AlumniRegionRow) {
+  return !["rejected", "ditolak", "cancelled", "canceled", "dibatalkan"].includes(
+    (request.status ?? "").trim().toLowerCase()
+  );
+}
+
+// Identitas tidak ditebak dari nama atau jawaban "Lainnya" saja.
+function linkAlumniRequests(profiles: MemberRow[], requests: AlumniRegionRow[]) {
+  const links = new Map<string, string>();
+  const profileIds = new Set(profiles.map((member) => member.id));
+  for (const request of requests.filter(isEligibleAlumni)) {
+    if (request.claimed_by) {
+      if (profileIds.has(request.claimed_by)) links.set(request.id, request.claimed_by);
+      continue;
+    }
+    if (!["approved", "claimed"].includes((request.status ?? "").toLowerCase())) continue;
+    const phone = normalizedPhone(request.whatsapp_number);
+    const name = normalizeSurveyLabel(request.full_name ?? "").toLowerCase();
+    if (!phone || !name) continue;
+    const candidates = profiles.filter((member) =>
+      normalizeSurveyLabel(member.full_name ?? "").toLowerCase() === name &&
+      [member.whatsapp_number, member.phone].some((number) => normalizedPhone(number) === phone)
+    );
+    if (candidates.length === 1) links.set(request.id, candidates[0].id);
+  }
+  return links;
+}
+
+function sourceLabel(member: MemberRow, alumniIds: Set<string>) {
+  const source = normalizeSurveyLabel(member.acquisition_source ?? "");
+  if ((!source || source.toLowerCase() === "lainnya") && alumniIds.has(member.id)) return "Alumni";
+  if (source.toLowerCase() === "tiktok") return "TikTok";
+  if (source.toLowerCase() === "instagram") return "Instagram";
+  if (source.toLowerCase() === "alumni") return "Alumni";
+  if (source.toLowerCase() === "lainnya") return "Lainnya";
+  return source || null;
+}
+
+function purposeLabel(member: MemberRow, alumniIds: Set<string>, linkedRequests: AlumniRegionRow[]) {
+  const reason = normalizeSurveyLabel(member.registration_reason ?? "");
+  if (alumniIds.has(member.id) && (!reason || ["lainnya", "akses alumni"].includes(reason.toLowerCase()))) {
+    const supplied = linkedRequests.map((request) => normalizeSurveyLabel(request.registration_reason ?? ""))
+      .find((answer) => answer && !["lainnya", "akses alumni"].includes(answer.toLowerCase()));
+    return supplied || null;
+  }
+  return reason || null;
+}
+
+function buildProvinceValues(
   profiles: MemberRow[],
-  alumniRequests: AlumniRegionRow[]
-): SurveyRegionEntry[] {
-  const entries: SurveyRegionEntry[] = [];
-  const entriesByIdentity = new Map<string, SurveyRegionEntry[]>();
+  alumniRequests: AlumniRegionRow[],
+  links: Map<string, string>
+) {
+  const participants = profiles.filter(isParticipant);
+  const values = participants.map((member) => {
+    const linked = alumniRequests.filter((request) => links.get(request.id) === member.id);
+    return getProvinceLabel(member) ?? linked.map(getProvinceLabel).find(Boolean) ?? null;
+  });
+  const unlinked = new Map<string, string | null>();
+  for (const request of alumniRequests.filter(isEligibleAlumni)) {
+    if (links.has(request.id) || request.claimed_by) continue;
+    const email = normalizeSurveyLabel(request.email ?? "").toLowerCase();
+    const phone = normalizedPhone(request.whatsapp_number);
+    const key = email ? `email:${email}` : phone ? `phone:${phone}` : request.id;
+    const province = getProvinceLabel(request);
+    if (!unlinked.has(key) || !unlinked.get(key)) unlinked.set(key, province);
+  }
+  return [...values, ...unlinked.values()];
+}
 
-  const addEntry = (source: RegionFields) => {
-    const region = getRegionLabel(source);
-    const province = getProvinceLabel(source);
-    if (!region && !province) return;
-
-    const nameKey = normalizeSurveyLabel(source.full_name ?? "").toLocaleLowerCase("id-ID");
-    const emailKey = normalizeSurveyLabel(source.email ?? "").toLocaleLowerCase("id-ID");
-    const identity = nameKey ? `name:${nameKey}` : emailKey ? `email:${emailKey}` : null;
-
-    if (!identity) {
-      entries.push({ region, province });
-      return;
+function activeCoursesFor(rows: EnrollmentRow[], userId: string) {
+  const unique = new Map<string, EnrollmentRow>();
+  for (const row of rows) {
+    if (row.user_id === userId && row.status === "active" && !unique.has(row.course_id)) {
+      unique.set(row.course_id, row);
     }
+  }
+  return Array.from(unique.values());
+}
 
-    const existingForIdentity = entriesByIdentity.get(identity) ?? [];
-    const duplicate = existingForIdentity.find((existing) => {
-      const sameRegion =
-        !region || !existing.region ||
-        region.toLocaleLowerCase("id-ID") === existing.region.toLocaleLowerCase("id-ID");
-      const sameProvince =
-        !province || !existing.province ||
-        province.toLocaleLowerCase("id-ID") === existing.province.toLocaleLowerCase("id-ID");
-      return sameRegion && sameProvince;
-    });
+function buildParticipantRows(
+  members: MemberRow[], enrollments: EnrollmentRow[], courseId: string,
+  search: string, filter: FilterType
+) {
+  const byMember = new Map<string, EnrollmentRow[]>();
+  for (const enrollment of enrollments) {
+    const existing = byMember.get(enrollment.user_id) ?? [];
+    existing.push(enrollment);
+    byMember.set(enrollment.user_id, existing);
+  }
+  const keyword = search.trim().toLowerCase();
+  return members.flatMap((member) => {
+    const history = byMember.get(member.id) ?? [];
+    // Akun staf tidak tampil, kecuali memang memiliki riwayat sebagai peserta kelas.
+    if (!isParticipant(member) && !history.length) return [];
+    const scoped = courseId ? history.filter((row) => row.course_id === courseId) : history;
+    if (courseId && !scoped.length) return [];
+    const active = activeCoursesFor(scoped, member.id);
+    const hasInactive = scoped.some((row) => row.status !== "active");
+    const status = active.length ? "active" : hasInactive ? "inactive" : "none";
+    if (filter !== "all" && status !== filter) return [];
+    if (keyword && ![member.full_name, member.phone, member.whatsapp_number, member.id]
+      .some((value) => (value ?? "").toLowerCase().includes(keyword))) return [];
+    return [{ member, active, status }];
+  });
+}
 
-    if (duplicate) {
-      if (!duplicate.region && region) duplicate.region = region;
-      if (!duplicate.province && province) duplicate.province = province;
-      return;
-    }
+function errorMessage(error: unknown, fallback: string) {
+  return error && typeof error === "object" && "message" in error && typeof error.message === "string"
+    ? error.message : fallback;
+}
 
-    const entry = { region, province };
-    entries.push(entry);
-    existingForIdentity.push(entry);
-    entriesByIdentity.set(identity, existingForIdentity);
-  };
-
-  profiles.forEach(addEntry);
-
-  alumniRequests
-    .filter((item) => {
-      const status = (item.status ?? "").trim().toLocaleLowerCase("id-ID");
-      return !["rejected", "ditolak", "cancelled", "canceled", "dibatalkan"].includes(status);
-    })
-    .forEach(addEntry);
-
-  return entries;
+function AccessStatus({ status }: { status: string }) {
+  const active = status === "active";
+  return (
+    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium ${active ? "bg-[#E8F5EE] text-[#246A50]" : status === "inactive" ? "bg-[#FFF3E2] text-[#A36A22]" : "bg-[#F3F1F6] text-[#817A97]"}`}>
+      {active ? "Aktif" : status === "inactive" ? "Tidak aktif" : "Belum ada akses"}
+    </span>
+  );
 }
 
 function RoleBadges({
@@ -473,71 +538,19 @@ function MemberAvatar({
   );
 }
 
-// ======================================================
-// STATISTIC CARD
-// ======================================================
-
-function StatCard({
-  title,
-  value,
-  description,
-  icon: Icon,
-  iconBackground,
-  iconColor,
-}: {
-  title: string;
-  value: number;
-  description: string;
-  icon: typeof Users;
-  iconBackground: string;
-  iconColor: string;
-}) {
-  return (
-    <div
-      className="rounded-[20px] bg-white p-5 shadow-[0_4px_24px_rgba(15,45,40,0.045)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(15,45,40,0.07)]"
-      style={{ boxShadow: CARD_SHADOW }}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[12px] font-medium text-[#817A97]">
-            {title}
-          </p>
-
-          <p className="mt-3 text-[26px] font-semibold leading-none tracking-tight text-[#1B1730]">
-            {value.toLocaleString("id-ID")}
-          </p>
-
-          <p className="mt-2 text-[11px] text-[#9D97B4]">
-            {description}
-          </p>
-        </div>
-
-        <div
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconBackground}`}
-          style={{ color: iconColor }}
-        >
-          <Icon size={19} strokeWidth={1.8} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function InsightBreakdown({
-  title,
-  description,
-  icon: Icon,
-  items,
-  showAll = false,
+  title, description, icon: Icon, items, population,
 }: {
   title: string;
   description: string;
   icon: typeof Users;
   items: BreakdownItem[];
-  showAll?: boolean;
+  population: number;
 }) {
   const total = items.reduce((sum, item) => sum + item.count, 0);
   const top = items[0];
+  const leaders = top ? items.filter((item) => item.count === top.count) : [];
+  const percent = (count: number) => total ? Math.round((count / total) * 100) : 0;
 
   return (
     <section className="min-w-0 rounded-2xl border border-[#EEEAF7] bg-white p-4 sm:p-5">
@@ -546,41 +559,38 @@ function InsightBreakdown({
           <Icon size={18} />
         </div>
         <div className="min-w-0">
-          <h4 className="text-[13px] font-semibold text-[#211A37]">{title}</h4>
-          <p className="mt-1 text-[10px] leading-4 text-[#9D97B4]">{description}</p>
+          <h3 className="text-[14px] font-semibold text-[#211A37]">{title}</h3>
+          <p className="mt-1 text-[11px] leading-5 text-[#817A97]">{description}</p>
         </div>
       </div>
-
       {top ? (
-        <div className="mt-4 rounded-xl bg-[#F8F6FD] px-3 py-2.5">
-          <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#9D97B4]">Paling banyak</p>
-          <p className="mt-1 truncate text-[12px] font-semibold text-[#5B21B6]" title={top.label}>
-            {top.label} <span className="font-medium text-[#817A97]">· {top.count} peserta</span>
-          </p>
-        </div>
-      ) : (
-        <div className="mt-4 rounded-xl bg-[#F8F6FD] px-3 py-4 text-center text-[11px] text-[#9D97B4]">Belum ada jawaban yang dapat diringkas.</div>
-      )}
-
-      {items.length > 0 && (
-        <div className={`mt-4 space-y-3 ${showAll ? "max-h-64 overflow-y-auto pr-1" : ""}`}>
-          {(showAll ? items : items.slice(0, 5)).map((item) => {
-            const percentage = total > 0 ? Math.round((item.count / total) * 100) : 0;
-            return (
-              <div key={item.label} className="min-w-0">
-                <div className="mb-1.5 flex items-center justify-between gap-3 text-[10px]">
-                  <span className="min-w-0 truncate font-medium text-[#625A76]" title={item.label}>{item.label}</span>
-                  <span className="shrink-0 font-semibold text-[#817A97]">{item.count} · {percentage}%</span>
+        <>
+          <div className="mt-4 rounded-xl bg-[#F8F6FD] p-3 text-[12px] leading-5 text-[#625A76]">
+            <p className="font-semibold text-[#5B21B6]">
+              {leaders.length > 1 ? "Terbanyak (imbang)" : "Terbanyak"}: {leaders.map((item) => item.label).join(", ")}
+            </p>
+            <p>{leaders.length > 1 ? "Masing-masing " : ""}{top.count} dari {total} jawaban ({percent(top.count)}%).</p>
+          </div>
+          <div className="mt-5 space-y-3.5">
+            {items.map((item) => (
+              <div key={item.label}>
+                <div className="mb-1.5 flex items-start justify-between gap-2 text-[11px] leading-4">
+                  <span className="min-w-0 break-words font-medium text-[#625A76]">{item.label}</span>
+                  <span className="shrink-0 font-semibold tabular-nums text-[#817A97]">{item.count} · {percent(item.count)}%</span>
                 </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-[#F0EDF6]">
-                  <div className="h-full rounded-full bg-[#8B5CF6] transition-all" style={{ width: `${percentage}%` }} />
+                <div className="h-2 overflow-hidden rounded-full bg-[#F0EDF6]" role="img" aria-label={`${item.label}: ${item.count} jawaban, ${percent(item.count)} persen`}>
+                  <div className="h-full rounded-full bg-[#8B5CF6]" style={{ width: `${item.count / total * 100}%` }} />
                 </div>
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="mt-4 rounded-xl bg-[#F8F6FD] p-4 text-center text-[12px] text-[#817A97]">Belum ada jawaban yang dapat diringkas.</div>
       )}
-      <p className="mt-4 border-t border-[#F1EEF6] pt-3 text-[9px] text-[#AAA5B8]">{total} jawaban terisi</p>
+      <p className="mt-5 border-t border-[#F1EEF6] pt-3 text-[11px] leading-5 text-[#817A97]">
+        {total} dari {population} data terisi{population > total ? ` · ${population - total} belum diketahui` : ""}
+      </p>
     </section>
   );
 }
@@ -610,150 +620,49 @@ export default function PenggunaManager({
   const [enrollments, setEnrollments] =
     useState<EnrollmentRow[]>(initialEnrollments);
 
+  const [courseOptions, setCourseOptions] = useState<CourseOption[]>(courses);
   const [search, setSearch] = useState("");
-
-  const [filter, setFilter] =
-    useState<FilterType>("all");
-
-  const [selectedMember, setSelectedMember] =
-    useState<MemberRow | null>(null);
-
-  const [selectedDetailMember, setSelectedDetailMember] =
-    useState<MemberRow | null>(null);
-
-  const [selectedCourseId, setSelectedCourseId] =
-    useState("");
-
-  const [participantCourseId, setParticipantCourseId] =
-    useState(courses[0]?.id ?? "");
-
-  const [participantSearch, setParticipantSearch] = useState("");
-
-  const [activeTab, setActiveTab] = useState<"users" | "participants">("users");
-
+  const [filter, setFilter] = useState<FilterType>("all");
+  const [participantCourseId, setParticipantCourseId] = useState("");
+  const [activeTab, setActiveTab] = useState<"participants" | "insights">("participants");
+  const [page, setPage] = useState(1);
+  const [selectedMember, setSelectedMember] = useState<MemberRow | null>(null);
+  const [selectedDetailMember, setSelectedDetailMember] = useState<MemberRow | null>(null);
+  const [selectedCourseId, setSelectedCourseId] = useState("");
   const [saving, setSaving] = useState(false);
-
-  const [mentorBusyId, setMentorBusyId] = useState<string | null>(null);
-
   const [refreshing, setRefreshing] = useState(false);
-
   const [error, setError] = useState(initialError ?? "");
-
   const [success, setSuccess] = useState("");
 
-  // Hindari perbedaan hasil render server dan browser pada ringkasan survei.
-  // Data insight ditampilkan setelah proses hydration selesai.
-  const [isHydrated, setIsHydrated] = useState(false);
+  const availableCourses = useMemo(() => courseOptions.filter((course) => course.status !== "archived"), [courseOptions]);
+  const courseMap = useMemo(() => new Map(courseOptions.map((course) => [course.id, course])), [courseOptions]);
+  const participantMembers = useMemo(() => members.filter(isParticipant), [members]);
+  const alumniLinks = useMemo(() => linkAlumniRequests(members, alumniRequests), [members, alumniRequests]);
+  const alumniIds = useMemo(() => new Set([
+    ...alumniLinks.values(),
+    ...enrollments.filter((row) => /(^|[^a-z])alumni([^a-z]|$)/i.test(row.source ?? "")).map((row) => row.user_id),
+  ]), [alumniLinks, enrollments]);
+  const provinceValues = useMemo(() => buildProvinceValues(members, alumniRequests, alumniLinks), [members, alumniRequests, alumniLinks]);
+  const provinceBreakdown = useMemo(() => buildBreakdown(provinceValues), [provinceValues]);
+  const sourceBreakdown = useMemo(() => buildBreakdown(participantMembers.map((member) => sourceLabel(member, alumniIds))), [participantMembers, alumniIds]);
+  const reasonBreakdown = useMemo(() => buildBreakdown(participantMembers.map((member) =>
+    purposeLabel(member, alumniIds, alumniRequests.filter((request) => alumniLinks.get(request.id) === member.id))
+  )), [participantMembers, alumniIds, alumniRequests, alumniLinks]);
 
-  useEffect(() => {
-    setIsHydrated(true);
-  }, []);
-
-  // ----------------------------------------------------
-  // AVAILABLE COURSES
-  // ----------------------------------------------------
-
-  const availableCourses = useMemo(
-    () => courses.filter(
-      (course) => course.status !== "archived"
-    ),
-    [courses]
+  const participantRows = useMemo(
+    () => buildParticipantRows(members, enrollments, participantCourseId, search, filter),
+    [members, enrollments, participantCourseId, search, filter]
   );
-
-  // ----------------------------------------------------
-  // ACTIVE ENROLLMENT COUNTS
-  // ----------------------------------------------------
-
-  const activeCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-
-    enrollments
-      .filter((item) => item.status === "active")
-      .forEach((item) => {
-        counts.set(
-          item.user_id,
-          (counts.get(item.user_id) ?? 0) + 1
-        );
-      });
-
-    return counts;
-  }, [enrollments]);
-
-  const activeTotal = enrollments.filter(
-    (item) => item.status === "active"
-  ).length;
-
-  const activeMembers = members.filter(
-    (member) =>
-      (activeCounts.get(member.id) ?? 0) > 0
-  ).length;
-
-  const adminCount = members.filter(
-    (member) => member.roles.includes("admin")
-  ).length;
-
-  // ----------------------------------------------------
-  // INSIGHT PENDAFTARAN PESERTA
-  // Data diringkas dari kolom profil yang sudah diisi pada form registrasi.
-  // Admin dan Mentor tidak dimasukkan ke statistik peserta.
-  // ----------------------------------------------------
-
-  const participantMembers = useMemo(
-    () => members.filter((member) => member.role === "member"),
-    [members]
-  );
-
-  const surveyRegionEntries = useMemo(
-    () => buildUniqueSurveyEntries(participantMembers, alumniRequests),
-    [participantMembers, alumniRequests]
-  );
-
-  const regionBreakdown = useMemo(
-    () => buildBreakdown(surveyRegionEntries.map((item) => item.region)),
-    [surveyRegionEntries]
-  );
-
-  const provinceBreakdown = useMemo(
-    () => buildBreakdown(surveyRegionEntries.map((item) => item.province)),
-    [surveyRegionEntries]
-  );
-
-  const sourceBreakdown = useMemo(
-    () => buildBreakdown(participantMembers.map((member) => member.acquisition_source)),
-    [participantMembers]
-  );
-
-  const reasonBreakdown = useMemo(
-    () => buildBreakdown(participantMembers.map((member) => member.registration_reason)),
-    [participantMembers]
-  );
-
-  // ----------------------------------------------------
-  // SEARCH AND FILTER
-  // ----------------------------------------------------
-
-  const filteredMembers = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-
-    return members.filter((member) => {
-      const matchesSearch =
-        !keyword ||
-        member.full_name.toLowerCase().includes(keyword) ||
-        (member.phone ?? "").toLowerCase().includes(keyword) ||
-        member.id.toLowerCase().includes(keyword);
-
-      const accessCount =
-        activeCounts.get(member.id) ?? 0;
-
-      const matchesFilter =
-        filter === "all" ||
-        (filter === "active" && accessCount > 0) ||
-        (filter === "none" && accessCount === 0) ||
-        (filter === "admin" && member.roles.includes("admin"));
-
-      return matchesSearch && matchesFilter;
-    });
-  }, [members, search, filter, activeCounts]);
+  const pageSize = 15;
+  const pageCount = Math.max(1, Math.ceil(participantRows.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const displayedRows = participantRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const resetFilters = () => {
+    setSearch("");
+    setFilter("all");
+    setParticipantCourseId("");
+    setPage(1);
+  };
 
   // ----------------------------------------------------
   // LOAD DATA FROM SUPABASE
@@ -769,6 +678,7 @@ export default function PenggunaManager({
         rolesResult,
         enrollmentsResult,
         alumniRequestsResult,
+        coursesResult,
       ] = await Promise.all([
         supabase
           .from("profiles")
@@ -793,9 +703,10 @@ export default function PenggunaManager({
 
         supabase
           .from("alumni_access_requests")
-          .select("id, full_name, email, status, address, province, regency_city, district, created_at")
+          .select("id, full_name, email, status, address, province, regency_city, district, created_at, claimed_by, whatsapp_number, registration_reason")
           .order("created_at", { ascending: false })
           .limit(1000),
+        supabase.from("courses").select("id, title, slug, status, price").order("title", { ascending: true }).limit(500),
       ]);
 
       if (profilesResult.error) {
@@ -814,6 +725,7 @@ export default function PenggunaManager({
         throw alumniRequestsResult.error;
       }
 
+      if (coursesResult.error) throw coursesResult.error;
       const roleMap = new Map<string, string[]>();
 
       for (const item of rolesResult.data ?? []) {
@@ -843,15 +755,15 @@ export default function PenggunaManager({
         (alumniRequestsResult.data ?? []) as AlumniRegionRow[]
       );
 
-      setEnrollments(
-        (enrollmentsResult.data ?? []) as EnrollmentRow[]
-      );
+      setEnrollments((enrollmentsResult.data ?? []) as EnrollmentRow[]);
+      const nextCourses = (coursesResult.data ?? []) as CourseOption[];
+      setCourseOptions(nextCourses);
+      setPage(1);
+      setParticipantCourseId((current) => nextCourses.some((course) => course.id === current) ? current : "");
+      return true;
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal memperbarui data member."
-      );
+      setError(errorMessage(err, "Gagal memperbarui data peserta."));
+      return false;
     } finally {
       setRefreshing(false);
     }
@@ -864,8 +776,11 @@ export default function PenggunaManager({
   function openAccess(member: MemberRow) {
     setSelectedMember(member);
 
+    const owned = new Set(activeCoursesFor(enrollments, member.id).map((row) => row.course_id));
     setSelectedCourseId(
-      availableCourses[0]?.id ?? ""
+      availableCourses.find((course) => course.id === participantCourseId && !owned.has(course.id))?.id
+      ?? availableCourses.find((course) => !owned.has(course.id))?.id
+      ?? ""
     );
 
     setError("");
@@ -874,76 +789,6 @@ export default function PenggunaManager({
 
   function openDetail(member: MemberRow) {
     setSelectedDetailMember(member);
-  }
-
-  // Pemulihan akun yang sudah terdaftar tetapi belum menerima role Mentor.
-  // RPC memeriksa role Administrator di database sehingga tidak bergantung
-  // pada pemeriksaan UI saja.
-  async function activateMentor(member: MemberRow) {
-    if (member.roles.includes("instructor")) {
-      setSuccess(`${member.full_name} sudah memiliki role Mentor.`);
-      return;
-    }
-
-    if (member.roles.includes("admin")) {
-      setError("Akun Administrator tidak dapat diubah menjadi Mentor.");
-      return;
-    }
-
-    const confirmed = await confirmDialog({
-      title: "Aktifkan role Mentor?",
-      message: `Berikan akses Mentor kepada akun ${member.full_name}? Akun ini tidak perlu mendaftar ulang. Setelah berhasil, akun akan muncul di halaman Manajemen Mentor.`,
-      confirmLabel: "Aktifkan Mentor",
-    });
-
-    if (!confirmed) return;
-
-    setMentorBusyId(member.id);
-    setError("");
-    setSuccess("");
-
-    try {
-      const { error: activationError } = await supabase.rpc(
-        "admin_activate_mentor",
-        { p_user_id: member.id },
-      );
-
-      if (activationError) throw activationError;
-
-      const updatedRoles = Array.from(new Set([...member.roles, "instructor"]));
-
-      setMembers((current) =>
-        current.map((item) =>
-          item.id === member.id
-            ? { ...item, roles: updatedRoles, role: "instructor" }
-            : item
-        )
-      );
-
-      setSelectedMember((current) =>
-        current?.id === member.id
-          ? { ...current, roles: updatedRoles, role: "instructor" }
-          : current
-      );
-
-      setSelectedDetailMember((current) =>
-        current?.id === member.id
-          ? { ...current, roles: updatedRoles, role: "instructor" }
-          : current
-      );
-
-      setSuccess(
-        `Role Mentor berhasil diaktifkan untuk ${member.full_name}. Buka Manajemen Mentor dan tekan Perbarui Data.`
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal mengaktifkan role Mentor. Pastikan SQL perbaikan sudah dijalankan."
-      );
-    } finally {
-      setMentorBusyId(null);
-    }
   }
 
   function closeDetail() {
@@ -962,7 +807,7 @@ export default function PenggunaManager({
   // ----------------------------------------------------
 
   async function grantAccess() {
-    if (!selectedMember || !selectedCourseId) {
+    if (!selectedMember || !selectedCourseId || !availableCourses.some((course) => course.id === selectedCourseId)) {
       setError("Pilih kelas terlebih dahulu.");
       return;
     }
@@ -1003,7 +848,8 @@ export default function PenggunaManager({
           .from("enrollments")
           .update({
             status: "active",
-            source: "admin",
+            // Pertahankan bukti jalur alumni saat aksesnya diaktifkan kembali.
+            source: /(^|[^a-z])alumni([^a-z]|$)/i.test(latest.source ?? "") ? latest.source : "admin",
             granted_at: now,
             revoked_at: null,
           })
@@ -1025,14 +871,11 @@ export default function PenggunaManager({
         if (insertError) throw insertError;
       }
 
-      await loadData();
-
-      setSuccess("Akses kelas berhasil diberikan.");
+      const refreshed = await loadData();
+      setSuccess(refreshed ? "Akses kelas berhasil diberikan." : "Akses disimpan, tetapi daftar belum diperbarui. Tutup panel dan klik Perbarui Data.");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal memberikan akses kelas."
+        errorMessage(err, "Gagal memberikan akses kelas.")
       );
     } finally {
       setSaving(false);
@@ -1046,7 +889,7 @@ export default function PenggunaManager({
   async function revokeAccess(courseId: string) {
     if (!selectedMember) return;
 
-    const course = courses.find(
+    const course = courseOptions.find(
       (item) => item.id === courseId
     );
 
@@ -1076,14 +919,11 @@ export default function PenggunaManager({
 
       if (updateError) throw updateError;
 
-      await loadData();
-
-      setSuccess("Akses kelas berhasil dicabut.");
+      const refreshed = await loadData();
+      setSuccess(refreshed ? "Akses kelas berhasil dicabut." : "Akses dicabut, tetapi daftar belum diperbarui. Tutup panel dan klik Perbarui Data.");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal mencabut akses."
+        errorMessage(err, "Gagal mencabut akses.")
       );
     } finally {
       setSaving(false);
@@ -1094,779 +934,234 @@ export default function PenggunaManager({
   // SELECTED MEMBER DATA
   // ----------------------------------------------------
 
-  const selectedActiveCourses = useMemo(
-    () =>
-      selectedMember
-        ? enrollments.filter(
-            (item) =>
-              item.user_id === selectedMember.id &&
-              item.status === "active"
-          )
-        : [],
-    [selectedMember, enrollments]
-  );
-
-  const detailActiveCourses = useMemo(
-    () =>
-      selectedDetailMember
-        ? enrollments.filter(
-            (item) =>
-              item.user_id === selectedDetailMember.id &&
-              item.status === "active"
-          )
-        : [],
-    [selectedDetailMember, enrollments]
-  );
-
-  const selectedCourse = availableCourses.find(
-    (course) => course.id === selectedCourseId
-  );
-
-  const participantCourse = courses.find((course) => course.id === participantCourseId);
-  const participantRows = useMemo(() => {
-    const memberMap = new Map(members.map((member) => [member.id, member]));
-    const keyword = participantSearch.trim().toLowerCase();
-    return enrollments
-      .filter((item) => item.course_id === participantCourseId && item.status === "active")
-      .map((enrollment) => ({ enrollment, member: memberMap.get(enrollment.user_id) ?? null }))
-      .filter(({ enrollment, member }) => {
-        if (!keyword) return true;
-        return (member?.full_name ?? "Peserta").toLowerCase().includes(keyword)
-          || enrollment.user_id.toLowerCase().includes(keyword);
-      })
-      .sort((a, b) => new Date(b.enrollment.granted_at || b.enrollment.created_at).getTime() - new Date(a.enrollment.granted_at || a.enrollment.created_at).getTime());
-  }, [enrollments, members, participantCourseId, participantSearch]);
-
-  // ----------------------------------------------------
-  // STATISTICS
-  // ----------------------------------------------------
-
-  type StatCardData = {
-    title: string;
-    value: number;
-    description: string;
-    icon: typeof Users;
-    iconBackground: string;
-    iconColor: string;
-  };
-
-  const stats: StatCardData[] = [
-    {
-      title: "Total Akun",
-      value: members.length,
-      description: "Seluruh pengguna terdaftar",
-      icon: Users,
-      iconBackground: "bg-[#F3EEFF]",
-      iconColor: "#6D28D9",
-    },
-    {
-      title: "Memiliki Akses",
-      value: activeMembers,
-      description: "Member dengan kelas aktif",
-      icon: BookOpen,
-      iconBackground: "bg-[#F0EAFE]",
-      iconColor: "#8B5CF6",
-    },
-    {
-      title: "Total Enrollment",
-      value: activeTotal,
-      description: "Seluruh akses kelas aktif",
-      icon: CheckCircle2,
-      iconBackground: "bg-[#F0EAFE]",
-      iconColor: "#7C3AED",
-    },
-    {
-      title: "Administrator",
-      value: adminCount,
-      description: "Akun pengelola platform",
-      icon: ShieldCheck,
-      iconBackground: "bg-[#EEEAFE]",
-      iconColor: "#7663B7",
-    },
-  ];
-
-  // ======================================================
-  // RENDER
-  // ======================================================
+  const selectedActiveCourses = useMemo(() => selectedMember ? activeCoursesFor(enrollments, selectedMember.id) : [], [selectedMember, enrollments]);
+  const detailActiveCourses = useMemo(() => selectedDetailMember ? activeCoursesFor(enrollments, selectedDetailMember.id) : [], [selectedDetailMember, enrollments]);
+  const selectedCourse = availableCourses.find((course) => course.id === selectedCourseId);
+  const grantableCourses = availableCourses.filter((course) => !selectedActiveCourses.some((row) => row.course_id === course.id));
+  const canGrant = grantableCourses.some((course) => course.id === selectedCourseId);
 
   return (
-    <div className="space-y-7 text-[#1B1730]">
-      {/* PAGE HEADING */}
-      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#6D28D9]">
-            <span className="h-2 w-2 rounded-full bg-[#A78BFA]" />
-            Manajemen Pengguna
-          </div>
+    <div className="pengguna-manager space-y-5 text-[#1B1730]">
+      <style>{`
+        .admin-ui-standard .pengguna-manager .pengguna-control {
+          height: 40px !important; min-height: 40px !important;
+          padding-top: 0 !important; padding-bottom: 0 !important;
+          font-size: 13px !important; line-height: normal !important;
+        }
+        .admin-ui-standard .pengguna-manager .pengguna-control::placeholder { font-size: 13px !important; }
+        .admin-ui-standard .pengguna-manager .pengguna-search { padding-left: 40px !important; padding-right: 12px !important; }
+        .admin-ui-standard .pengguna-manager select.pengguna-control { padding-left: 12px !important; padding-right: 32px !important; }
+        .admin-ui-standard .pengguna-manager .pengguna-action { white-space: nowrap; }
+      `}</style>
 
-          <p className="mt-2 max-w-2xl text-[13px] leading-6 text-[#817A97]">
-            Pantau aktivitas member, kelola kepemilikan kelas, dan atur hak akses pembelajaran.
-          </p>
-        </div>
-
-        <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-          <Link
-            href="/admin/mentor"
-            className="inline-flex h-11 min-h-11 items-center justify-center gap-2 rounded-xl border border-[#EEEAF7] bg-white px-4 text-[12px] font-semibold text-[#6D28D9] transition hover:bg-[#F6F2FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
-          >
-            <GraduationCap size={15} />
-            Manajemen Mentor
-          </Link>
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            disabled={refreshing}
-            className="inline-flex h-11 min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#6D28D9] px-4 text-[12px] font-semibold text-white shadow-[0_4px_12px_rgba(109,40,217,0.14)] transition hover:bg-[#5B21B6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
-            {refreshing ? "Memperbarui..." : "Perbarui Data"}
-          </button>
-        </div>
-      </section>
-
-      {/* STATISTICS */}
-        {/* =================================================
-            STATISTICS
-        ================================================= */}
-
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
-          {stats.map((item) => (
-            <StatCard
-              key={item.title}
-              title={item.title}
-              value={item.value}
-              description={item.description}
-              icon={item.icon}
-              iconBackground={item.iconBackground}
-              iconColor={item.iconColor}
-            />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Pengguna dan akses" className="flex max-w-full items-center gap-1 rounded-xl border border-[#E9E4EB] bg-[#F2F0F5] p-1">
+          {([
+            { id: "participants", label: "Peserta Kelas", Icon: BookOpen },
+            { id: "insights", label: "Insight Peserta", Icon: BarChart3 },
+          ] as const).map(({ id, label, Icon }, index) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`pengguna-tab-${id}`}
+              aria-controls={`pengguna-panel-${id}`}
+              aria-selected={activeTab === id}
+              tabIndex={activeTab === id ? 0 : -1}
+              onClick={() => setActiveTab(id)}
+              onKeyDown={(event) => {
+                if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+                  event.preventDefault();
+                  const next = event.key === "Home" ? "participants" : event.key === "End" ? "insights" : index === 0 ? "insights" : "participants";
+                  setActiveTab(next);
+                  document.getElementById(`pengguna-tab-${next}`)?.focus();
+                }
+              }}
+              className={`inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-[13px] font-semibold transition ${activeTab === id ? "bg-white text-[#4C1D82] shadow-sm" : "text-[#817A97] hover:bg-white/60 hover:text-[#4C1D82]"}`}
+            >
+              <Icon size={16} />
+              {label}
+            </button>
           ))}
-
-        </section>
-
-        {/* =================================================
-            INSIGHT PENDAFTARAN - TETAP DI TAB PENGGUNA
-        ================================================= */}
-        {activeTab === "users" && (
-        <section className="rounded-[22px] border border-[#EEEAF7] bg-white p-5 shadow-[0_8px_32px_rgba(15,45,40,0.045)] sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#6D28D9]">
-                <Sparkles size={13} />
-                Insight Pendaftaran
-              </div>
-              <h3 className="mt-1.5 text-[16px] font-semibold tracking-tight text-[#1B1730]">Mengenal peserta Kiki Creator Class</h3>
-              <p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#9D97B4]">Ringkasan domisili, sumber informasi, dan tujuan belajar berdasarkan jawaban pada formulir pendaftaran peserta.</p>
-            </div>
-            <div className="rounded-xl bg-[#F3EEFF] px-3.5 py-2 text-[11px] font-semibold text-[#6D28D9]">
-              {isHydrated
-                ? `${surveyRegionEntries.length.toLocaleString("id-ID")} peserta/alumni dianalisis`
-                : "Memuat data peserta..."}
-            </div>
-          </div>
-
-          {isHydrated ? (
-            <div className="mt-5 grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-4">
-              <InsightBreakdown
-                title="Asal provinsi"
-                description="Jumlah peserta dan alumni berdasarkan provinsi asal."
-                icon={MapPin}
-                items={provinceBreakdown}
-                showAll
-              />
-              <InsightBreakdown
-                title="Asal kabupaten/kota"
-                description="Jumlah peserta dan alumni berdasarkan kabupaten/kota. Nama provinsi tidak digabung ke label kota."
-                icon={MapPin}
-                items={regionBreakdown}
-                showAll
-              />
-              <InsightBreakdown
-                title="Sumber informasi kelas"
-                description="Dari mana peserta pertama kali mengetahui Kiki Creator Class."
-                icon={Megaphone}
-                items={sourceBreakdown}
-              />
-              <InsightBreakdown
-                title="Tujuan mengikuti kelas"
-                description="Alasan dan tujuan belajar yang dipilih peserta saat mendaftar."
-                icon={Target}
-                items={reasonBreakdown}
-              />
-            </div>
-          ) : (
-            <div
-              className="mt-5 flex min-h-36 items-center justify-center rounded-2xl border border-dashed border-[#E8E1F3] bg-[#FAF9FD] px-4 text-center text-[12px] text-[#9D97B4]"
-              aria-live="polite"
-            >
-              Menyiapkan ringkasan asal provinsi dan kabupaten/kota...
-            </div>
-          )}
-
-        
-        </section>
-        )}
-
-        {/* =================================================
-            NOTIFICATIONS
-        ================================================= */}
-
-        {error && (
-          <div
-            role="alert"
-            className="flex items-start gap-3 rounded-xl bg-[#FFF0EF] p-4 text-[12px] font-medium text-[#B83D36]"
-          >
-            <Ban size={17} className="mt-0.5 shrink-0" />
-            <span className="min-w-0 break-words">
-              {error}
-            </span>
-          </div>
-        )}
-
-        {success && (
-          <div
-            role="status"
-            className="flex items-start gap-3 rounded-xl bg-[#F3EEFF] p-4 text-[12px] font-semibold text-[#6D28D9]"
-          >
-            <CheckCircle2
-              size={17}
-              className="mt-0.5 shrink-0"
-            />
-            <span>{success}</span>
-          </div>
-        )}
-
-        {/* =================================================
-            CONTENT TABS
-        ================================================= */}
-        <div className="rounded-2xl border border-[#EEEAF7] bg-[#F7F6FC] p-1.5">
-          <div
-            role="tablist"
-            aria-label="Kategori pengguna"
-            className="grid grid-cols-2 gap-1.5"
-            onKeyDown={(event) => {
-              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-              event.preventDefault();
-              const nextTab = activeTab === "users" ? "participants" : "users";
-              setActiveTab(nextTab);
-              document.getElementById(`${nextTab}-tab`)?.focus();
-            }}
-          >
-            <button
-              id="users-tab"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "users"}
-              aria-controls="users-panel"
-              tabIndex={activeTab === "users" ? 0 : -1}
-              onClick={() => setActiveTab("users")}
-              className={`inline-flex h-11 min-w-0 items-center justify-center gap-2 rounded-xl px-3 text-[12px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6] sm:text-[13px] ${
-                activeTab === "users"
-                  ? "bg-white text-[#5B21B6] shadow-[0_2px_8px_rgba(31,20,55,0.08)]"
-                  : "text-[#817A97] hover:bg-white/70 hover:text-[#5B21B6]"
-              }`}
-            >
-              <Users size={16} />
-              <span>Pengguna</span>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] ${
-                activeTab === "users"
-                  ? "bg-[#F1EBFF] text-[#6D28D9]"
-                  : "bg-white/80 text-[#817A97]"
-              }`}>
-                {members.length.toLocaleString("id-ID")}
-              </span>
-            </button>
-
-            <button
-              id="participants-tab"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "participants"}
-              aria-controls="participants-panel"
-              tabIndex={activeTab === "participants" ? 0 : -1}
-              onClick={() => setActiveTab("participants")}
-              className={`inline-flex h-11 min-w-0 items-center justify-center gap-2 rounded-xl px-3 text-[12px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6] sm:text-[13px] ${
-                activeTab === "participants"
-                  ? "bg-white text-[#5B21B6] shadow-[0_2px_8px_rgba(31,20,55,0.08)]"
-                  : "text-[#817A97] hover:bg-white/70 hover:text-[#5B21B6]"
-              }`}
-            >
-              <BookOpen size={16} />
-              <span>Peserta Kelas</span>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] ${
-                activeTab === "participants"
-                  ? "bg-[#F1EBFF] text-[#6D28D9]"
-                  : "bg-white/80 text-[#817A97]"
-              }`}>
-                {activeMembers.toLocaleString("id-ID")}
-              </span>
-            </button>
-          </div>
         </div>
 
-        <section
-          hidden={activeTab !== "participants"}
-          id="participants-panel"
-          role="tabpanel"
-          aria-labelledby="participants-tab"
-          tabIndex={0}
-          className="overflow-hidden rounded-[22px] border border-[#EEEAF7] bg-white shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
+        <button
+          type="button"
+          onClick={() => { setSuccess(""); void loadData(); }}
+          disabled={refreshing || saving}
+          className="pengguna-control inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#E9E4EB] bg-white px-4 text-[13px] font-semibold text-[#584C6E] shadow-sm hover:bg-[#F8F6FC] disabled:opacity-50"
         >
-          <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#6D28D9]">Peserta Kelas</p>
-              <h3 className="mt-1 text-[16px] font-semibold text-[#211A37]">Daftar Peserta per Kelas</h3>
-              <p className="mt-1 text-[12px] leading-5 text-[#9D97B4]">Menampilkan akun yang memiliki akses aktif pada kelas terpilih.</p>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-[minmax(180px,1fr)_190px] sm:min-w-[390px]">
-              <select value={participantCourseId} onChange={(event) => setParticipantCourseId(event.target.value)} className="h-11 min-w-0 rounded-xl border border-[#EEEAF7] bg-[#F7F6FC] px-3 text-[12px] font-medium text-[#584C6E] outline-none transition focus:border-[#8B5CF6] focus:bg-white focus:ring-2 focus:ring-[#8B5CF6]/20">
-                {courses.length === 0 && <option value="">Belum ada kelas</option>}
-                {courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
-              </select>
-              <input value={participantSearch} onChange={(event) => setParticipantSearch(event.target.value)} placeholder="Cari nama peserta..." className="h-11 min-w-0 rounded-xl border border-[#EEEAF7] bg-[#F7F6FC] px-3 text-[12px] text-[#1B1730] outline-none transition placeholder:text-[#AAA5B8] focus:border-[#8B5CF6] focus:bg-white focus:ring-2 focus:ring-[#8B5CF6]/20" />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#FBFAFD] px-5 py-3 sm:px-6">
-            <p className="text-[11px] text-slate-500">Kelas: <strong className="text-slate-700">{participantCourse?.title ?? "Belum dipilih"}</strong></p>
-            <p className="text-[11px] font-semibold text-[#09483F]">{participantRows.length} peserta aktif</p>
-          </div>
-          {participantRows.length === 0 ? (
-            <div className="px-5 py-10 text-center">
-              <Users className="mx-auto text-slate-300" size={28} />
-              <p className="mt-2 text-[13px] font-semibold text-slate-700">Belum ada peserta pada kelas ini</p>
-              <p className="mt-1 text-[12px] text-slate-400">Peserta akan muncul setelah akses kelas diberikan dan status enrollment aktif.</p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {participantRows.map(({ enrollment, member }) => (
-                <div key={enrollment.id} className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                  <div className="flex min-w-0 items-center gap-3">
-                    {member ? <MemberAvatar member={member} size="sm" /> : <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-bold text-slate-500">P</div>}
-                    <div className="min-w-0">
-                      <p className="truncate text-[13px] font-semibold text-[#211A37]">{member?.full_name || "Peserta"}</p>
-                      <p className="mt-0.5 truncate text-[10px] text-slate-400">{member?.phone || member?.whatsapp_number || enrollment.user_id}</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Akses aktif</span>
-                    <span className="text-[10px] text-slate-400">Bergabung {formatDate(enrollment.granted_at || enrollment.created_at)}</span>
-                    {member && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => openDetail(member)}
-                          aria-label={`Lihat detail ${member.full_name}`}
-                          title={`Lihat detail ${member.full_name}`}
-                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#EEEAF7] bg-white text-[#6D28D9] transition hover:bg-[#F3EEFF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
-                        >
-                          <Eye size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openAccess(member)}
-                          aria-label={`Kelola akses ${member.full_name}`}
-                          title={`Kelola akses ${member.full_name}`}
-                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#EEEAF7] bg-white text-[#6D28D9] transition hover:bg-[#F3EEFF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
-                        >
-                          <LockKeyhole size={15} />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+          <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
+          Perbarui Data
+        </button>
+      </div>
 
-        {/* =================================================
-            MEMBER MANAGEMENT PANEL
-        ================================================= */}
+      {!selectedMember && error && <div role="alert" className="rounded-xl bg-[#FFF0EF] p-3.5 text-[12px] text-[#B83D36]">{error}</div>}
+      {!selectedMember && success && <div role="status" className="rounded-xl bg-[#F3EEFF] p-3.5 text-[12px] text-[#6D28D9]">{success}</div>}
 
-        <section
-          hidden={activeTab !== "users"}
-          id="users-panel"
-          role="tabpanel"
-          aria-labelledby="users-tab"
-          tabIndex={0}
-          className="overflow-hidden rounded-[22px] border border-[#EEEAF7] bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
-          style={{ boxShadow: SURFACE_SHADOW }}
-        >
-
-          {/* PANEL HEADER */}
-
-          <div className="flex flex-col gap-5 p-5 sm:p-6 xl:flex-row xl:items-center xl:justify-between">
-
-            <div className="flex items-center gap-3">
-
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F3EEFF] text-[#6D28D9]">
-                <Users size={21} strokeWidth={1.8} />
-              </div>
-
+      {activeTab === "participants" ? (
+        <section id="pengguna-panel-participants" role="tabpanel" aria-labelledby="pengguna-tab-participants" className="overflow-hidden rounded-[20px] bg-white" style={{ boxShadow: SURFACE_SHADOW }}>
+          <div className="flex flex-col gap-4 border-b border-[#F1EEF6] p-4 sm:p-6 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex min-w-0 shrink-0 items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F3EEFF] text-[#6D28D9]"><Users size={20} /></div>
               <div>
-                <h3 className="text-[16px] font-semibold tracking-tight text-[#1B1730]">
-                  Daftar Pengguna
-                </h3>
-
-                <p className="mt-1 text-[12px] text-[#9D97B4]">
-                  Kelola akun, peran, dan hak akses pengguna.
-                </p>
+                <h2 className="font-semibold text-[#211A37]">Daftar Peserta</h2>
+                <p className="mt-0.5 text-[11px] text-[#817A97]">Kelola peserta dan akses kelas.</p>
               </div>
-
             </div>
-
-            {/* SEARCH AND FILTER */}
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(200px,1fr)_190px] xl:w-auto xl:min-w-[470px]">
-
-              <div className="relative">
-                <Search
-                  size={17}
-                  className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#9D97B4]"
-                />
-
+            <div className="grid w-full min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] xl:max-w-[690px]">
+              <div className="relative min-w-0">
+                <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-[#9D97B4]" />
                 <input
                   type="search"
+                  aria-label="Cari peserta"
+                  placeholder="Cari nama, nomor, ID..."
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Cari nama, nomor, atau ID..."
-                  className="h-11 w-full rounded-xl border border-transparent bg-[#F7F6FC] pl-11 pr-4 text-[12px] text-[#1B1730] outline-none transition placeholder:text-[#AAA5B8] focus:border-[#8B5CF6] focus:bg-white focus:ring-2 focus:ring-[#8B5CF6]/20"
+                  onChange={(event) => { setSearch(event.target.value); setPage(1); }}
+                  className="pengguna-control pengguna-search block h-10 w-full min-w-0 rounded-lg border border-[#E9E4EB] bg-white pl-10 pr-3 text-[13px] outline-none"
                 />
               </div>
-
-              <select
-                value={filter}
-                onChange={(e) =>
-                  setFilter(e.target.value as FilterType)
-                }
-                className="h-11 w-full cursor-pointer rounded-xl border border-transparent bg-[#F7F6FC] px-4 text-[12px] font-medium text-[#6C6280] outline-none transition focus:border-[#8B5CF6] focus:bg-white focus:ring-2 focus:ring-[#8B5CF6]/20"
-              >
-                <option value="all">Semua Pengguna</option>
-                <option value="active">Memiliki Akses</option>
-                <option value="none">Belum Memiliki Akses</option>
-                <option value="admin">Administrator</option>
-              </select>
-
-            </div>
-
-          </div>
-
-          {/* =================================================
-              DESKTOP TABLE
-          ================================================= */}
-
-          <div className="hidden overflow-x-auto lg:block">
-
-            <table className="w-full border-collapse text-left">
-
-              <thead>
-                <tr className="bg-[#F8F7FC]">
-                  <th className="px-7 py-4 text-[10px] font-bold uppercase tracking-[0.1em] text-[#9B95AB]">
-                    Member
-                  </th>
-
-                  <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-[0.1em] text-[#9B95AB]">
-                    Jenis Akun
-                  </th>
-
-                  <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-[0.1em] text-[#9B95AB]">
-                    Akses Kelas
-                  </th>
-
-                  <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-[0.1em] text-[#9B95AB]">
-                    Tanggal Bergabung
-                  </th>
-
-                  <th className="px-7 py-4 text-right text-[10px] font-bold uppercase tracking-[0.1em] text-[#9B95AB]">
-                    Aksi
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {filteredMembers.map((member) => {
-                  const accessCount =
-                    activeCounts.get(member.id) ?? 0;
-
-                  return (
-                    <tr
-                      key={member.id}
-                      className="group transition hover:bg-[#FBFAFF]"
-                    >
-
-                      <td className="px-7 py-4">
-                        <div className="flex items-center gap-3">
-
-                          <MemberAvatar
-                            member={member}
-                            size="md"
-                          />
-
-                          <div className="min-w-0">
-                            <p className="max-w-64 truncate text-[13px] font-semibold text-[#211A37]">
-                              {member.full_name}
-                            </p>
-
-                            <p className="mt-1 text-[10px] text-[#9D97B4]">
-                              ID: {member.id.slice(0, 8)}
-                            </p>
-
-                            {member.phone && (
-                              <p className="mt-1 flex items-center gap-1 text-[10px] text-[#9D97B4]">
-                                <Phone size={10} />
-                                {member.phone}
-                              </p>
-                            )}
-                          </div>
-
-                        </div>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <RoleBadges roles={member.roles} />
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2">
-                          <BookOpen
-                            size={15}
-                            className="text-[#8B5CF6]"
-                          />
-
-                          <span className="text-[13px] font-semibold text-[#584C6E]">
-                            {accessCount} kelas
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2 text-[11px] text-[#817A97]">
-                          <CalendarDays
-                            size={14}
-                            className="text-[#AAA5B8]"
-                          />
-                          {formatDate(member.created_at)}
-                        </div>
-                      </td>
-
-                      <td className="px-7 py-5 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          {!member.roles.includes("instructor") && !member.roles.includes("admin") && (
-                            <button
-                              type="button"
-                              onClick={() => void activateMentor(member)}
-                              disabled={mentorBusyId === member.id}
-                              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 text-[11px] font-semibold text-violet-800 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-60"
-                              title="Aktifkan akun ini sebagai Mentor"
-                            >
-                              <GraduationCap size={14} />
-                              {mentorBusyId === member.id ? "Memproses..." : "Jadikan Mentor"}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => openDetail(member)}
-                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#E8E1F3] bg-white px-3 text-[11px] font-semibold text-[#6D28D9] transition hover:bg-[#F7F3FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
-                          >
-                            <Eye size={14} />
-                            Detail
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openAccess(member)}
-                            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#6D28D9] px-3.5 text-[11px] font-semibold text-white transition hover:bg-[#5B21B6] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
-                          >
-                            <LockKeyhole size={14} />
-                            Kelola Akses
-                          </button>
-                        </div>
-                      </td>
-
-                    </tr>
-                  );
-                })}
-              </tbody>
-
-            </table>
-
-          </div>
-
-          {/* =================================================
-              TABLET AND MOBILE CARDS
-          ================================================= */}
-
-          <div className="space-y-3 p-4 lg:hidden">
-
-            {filteredMembers.map((member) => {
-              const accessCount =
-                activeCounts.get(member.id) ?? 0;
-
-              return (
-                <article
-                  key={member.id}
-                  className="rounded-[20px] bg-[#F8F7FC] p-4 transition hover:bg-[#F8F6FD] sm:p-5"
+              <div className="relative min-w-0">
+                <select
+                  aria-label="Filter kelas"
+                  value={participantCourseId}
+                  onChange={(event) => { setParticipantCourseId(event.target.value); setPage(1); }}
+                  className="pengguna-control block h-10 w-full min-w-0 appearance-none rounded-lg border border-[#E9E4EB] bg-white px-3 pr-8 text-[13px]"
                 >
-
-                  <div className="flex items-center gap-3">
-
-                    <MemberAvatar
-                      member={member}
-                      size="md"
-                    />
-
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-semibold text-[#211A37]">
-                        {member.full_name}
-                      </p>
-
-                      <p className="mt-1 truncate text-[11px] text-[#9D97B4]">
-                        {member.phone || "Nomor belum diisi"}
-                      </p>
-
-                      <p className="mt-1 text-[10px] text-[#AAA5B8]">
-                        ID: {member.id.slice(0, 8)}
-                      </p>
-                    </div>
-
-                    <RoleBadges roles={member.roles} compact />
-
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-
-                    <div className="flex items-center gap-2">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F1EBFF] text-[#6D28D9]">
-                        <BookOpen size={16} />
-                      </div>
-
-                      <div>
-                        <p className="text-[11px] text-[#9D97B4]">
-                          Akses kelas
-                        </p>
-
-                        <p className="mt-0.5 text-[12px] font-semibold text-[#584C6E]">
-                          {accessCount} kelas
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {!member.roles.includes("instructor") && !member.roles.includes("admin") && (
-                        <button
-                          type="button"
-                          onClick={() => void activateMentor(member)}
-                          disabled={mentorBusyId === member.id}
-                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 text-[11px] font-semibold text-violet-800 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          <GraduationCap size={14} />
-                          {mentorBusyId === member.id ? "Memproses..." : "Jadikan Mentor"}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => openDetail(member)}
-                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#E8E1F3] bg-white px-3 text-[11px] font-semibold text-[#6D28D9] transition hover:bg-[#F7F3FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
-                      >
-                        <Eye size={14} />
-                        Detail
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openAccess(member)}
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#6D28D9] px-3.5 text-[11px] font-semibold text-white transition hover:bg-[#5B21B6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
-                      >
-                        <LockKeyhole size={14} />
-                        Kelola Akses
-                      </button>
-                    </div>
-
-                  </div>
-
-                  <div className="mt-4 flex items-center gap-2 text-[10px] text-[#9D97B4]">
-                    <CalendarDays size={12} />
-                    Bergabung {formatDate(member.created_at)}
-                  </div>
-
-                </article>
-              );
-            })}
-
+                  <option value="">Semua kelas</option>
+                  {courseOptions.map((course) => <option key={course.id} value={course.id}>{course.title}{course.status === "archived" ? " (Arsip)" : ""}</option>)}
+                </select>
+                <ChevronDown size={15} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#817A97]" />
+              </div>
+              <div className="relative min-w-0">
+                <select
+                  aria-label="Filter status akses"
+                  value={filter}
+                  onChange={(event) => { setFilter(event.target.value as FilterType); setPage(1); }}
+                  className="pengguna-control block h-10 w-full min-w-0 appearance-none rounded-lg border border-[#E9E4EB] bg-white px-3 pr-8 text-[13px]"
+                >
+                  <option value="all">Semua status</option>
+                  <option value="active">Akses aktif</option>
+                  <option value="inactive">Akses tidak aktif</option>
+                  <option value="none">Belum ada akses</option>
+                </select>
+                <ChevronDown size={15} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#817A97]" />
+              </div>
+            </div>
           </div>
 
-          {/* =================================================
-              EMPTY STATE
-          ================================================= */}
-
-          {filteredMembers.length === 0 && (
-            <div className="px-5 py-16 text-center">
-
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-[22px] bg-[#F3EEFF] text-[#6D28D9]">
-                <UserRound size={28} strokeWidth={1.6} />
+          {displayedRows.length ? (
+            <>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[700px] text-left text-[12px]">
+                  <thead className="bg-[#F7F5FA] text-[11px] font-semibold text-[#70667F]">
+                    <tr>
+                      <th scope="col" className="px-5 py-3.5 sm:pl-6">Peserta</th>
+                      <th scope="col" className="px-3 py-3.5">Akses kelas</th>
+                      <th scope="col" className="px-3 py-3.5">Status akses</th>
+                      <th scope="col" className="px-3 py-3.5">Bergabung</th>
+                      <th scope="col" className="px-5 py-3.5 text-right sm:pr-6">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1EEF6]">
+                    {displayedRows.map(({ member, active, status }) => (
+                      <tr key={member.id} className="align-middle transition hover:bg-[#FAF9FC]">
+                        <td className="px-5 py-4 sm:pl-6">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <MemberAvatar member={member} size="sm" />
+                            <div className="min-w-0">
+                              <p className="break-words font-semibold text-[#211A37]">{member.full_name || "Peserta"}</p>
+                              <p className="mt-0.5 text-[10px] text-[#9D97B4]">ID: {member.id.slice(0, 8)}</p>
+                              {(member.whatsapp_number || member.phone) && <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#817A97]"><Phone size={11} />{member.whatsapp_number || member.phone}</p>}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="max-w-[210px] px-3 py-4">
+                          {active.length ? (
+                            <div className="space-y-1">
+                              {active.map((enrollment) => <div key={enrollment.id} className="flex items-start gap-1.5 text-[#584C6E]"><BookOpen size={13} className="mt-0.5 shrink-0 text-[#6D28D9]" /><span className="min-w-0 break-words">{courseMap.get(enrollment.course_id)?.title ?? "Kelas tidak ditemukan"}</span></div>)}
+                            </div>
+                          ) : <span className="text-[#9D97B4]">—</span>}
+                        </td>
+                        <td className="px-3 py-4"><AccessStatus status={status} /></td>
+                        <td className="whitespace-nowrap px-3 py-4 text-[11px] text-[#817A97]">{formatDate(member.created_at)}</td>
+                        <td className="px-5 py-4 sm:pr-6">
+                          <div className="flex items-center justify-end gap-2">
+                            <button type="button" onClick={() => openDetail(member)} className="pengguna-action inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#E9E4EB] bg-white px-3 text-[12px] font-semibold text-[#584C6E] hover:bg-[#F8F6FD]"><Eye size={14} /> Detail</button>
+                            <button type="button" onClick={() => openAccess(member)} disabled={refreshing} className="pengguna-action app-primary-button inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold disabled:opacity-50"><LockKeyhole size={14} /> Kelola Akses</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-
-              <h4 className="mt-5 text-[14px] font-semibold text-[#211A37]">
-                Pengguna tidak ditemukan
-              </h4>
-
-              <p className="mx-auto mt-2 max-w-xs text-[12px] leading-5 text-[#9D97B4]">
-                Tidak ada member yang sesuai dengan kata
-                kunci atau filter yang dipilih.
-              </p>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  setFilter("all");
-                }}
-                className="mt-5 inline-flex h-9 items-center justify-center rounded-xl bg-[#F3EEFF] px-3 text-[11px] font-semibold text-[#6D28D9] transition hover:bg-[#EAE1FF]"
-              >
-                Reset Pencarian
-              </button>
-
+              <div className="divide-y divide-[#F1EEF6] md:hidden">
+                {displayedRows.map(({ member, active, status }) => (
+                  <article key={member.id} className="space-y-3 p-4">
+                    <div className="flex items-start gap-3">
+                      <MemberAvatar member={member} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-[13px] font-semibold text-[#211A37]">{member.full_name || "Peserta"}</p>
+                        <p className="mt-1 text-[11px] text-[#817A97]">{member.whatsapp_number || member.phone || `ID: ${member.id.slice(0, 8)}`}</p>
+                        <p className="mt-1 text-[10px] text-[#9D97B4]">Bergabung {formatDate(member.created_at)}</p>
+                      </div>
+                      <AccessStatus status={status} />
+                    </div>
+                    {active.length > 0 && <div className="space-y-1 rounded-lg bg-[#F8F7FC] p-3 text-[12px]">
+                      {active.map((enrollment) => <div key={enrollment.id} className="flex items-start gap-2"><BookOpen size={14} className="shrink-0 text-[#6D28D9]" />{courseMap.get(enrollment.course_id)?.title ?? "Kelas tidak ditemukan"}</div>)}
+                    </div>}
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => openDetail(member)} className="pengguna-action inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-[#E9E4EB] bg-white text-[12px] font-semibold text-[#584C6E]"><Eye size={14} /> Detail</button>
+                      <button type="button" onClick={() => openAccess(member)} disabled={refreshing} className="pengguna-action app-primary-button inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg text-[12px] font-semibold disabled:opacity-50"><LockKeyhole size={14} /> Kelola Akses</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="px-5 py-12 text-center">
+              <Users size={30} className="mx-auto text-[#AAA5B8]" />
+              <p className="mt-3 text-[13px] font-semibold text-[#584C6E]">{members.length ? "Tidak ada peserta yang sesuai." : "Belum ada peserta."}</p>
+              {(search || filter !== "all" || participantCourseId) && <button type="button" onClick={resetFilters} className="mt-3 inline-flex items-center justify-center rounded-lg bg-[#F3EEFF] px-4 text-[12px] font-semibold text-[#6D28D9]">Reset filter</button>}
             </div>
           )}
 
-          {/* PANEL FOOTER */}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#FAF9FF] px-5 py-4 sm:px-7">
-            <p className="text-[11px] text-[#9D97B4]">
-              Menampilkan{" "}
-              <span className="font-semibold text-[#6C6280]">
-                {filteredMembers.length}
-              </span>{" "}
-              dari{" "}
-              <span className="font-semibold text-[#6C6280]">
-                {members.length}
-              </span>{" "}
-              akun.
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F1EEF6] px-4 py-3.5 sm:px-6">
+            <p className="text-[11px] text-[#817A97]" aria-live="polite">
+              {participantRows.length ? `${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, participantRows.length)} dari ${participantRows.length} peserta` : "0 peserta"}
             </p>
-
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#6D28D9]">
-              <CheckCircle2 size={13} />
-              Data tersimpan di Supabase
+            {pageCount > 1 && (
+              <div className="flex items-center gap-2">
+                <button type="button" title="Halaman sebelumnya" aria-label="Halaman sebelumnya" onClick={() => setPage(currentPage - 1)} disabled={currentPage <= 1} className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E9E4EB] text-[#584C6E] hover:bg-[#F8F6FD] disabled:opacity-40"><ChevronLeft size={16} /></button>
+                <span className="text-[11px] tabular-nums text-[#817A97]">{currentPage} / {pageCount}</span>
+                <button type="button" title="Halaman berikutnya" aria-label="Halaman berikutnya" onClick={() => setPage(currentPage + 1)} disabled={currentPage >= pageCount} className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E9E4EB] text-[#584C6E] hover:bg-[#F8F6FD] disabled:opacity-40"><ChevronRight size={16} /></button>
+              </div>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section id="pengguna-panel-insights" role="tabpanel" aria-labelledby="pengguna-tab-insights" className="rounded-[20px] bg-white p-4 sm:p-6" style={{ boxShadow: SURFACE_SHADOW }}>
+          <div className="mb-5 flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F3EEFF] text-[#6D28D9]"><BarChart3 size={20} /></div>
+            <div>
+              <h2 className="font-semibold text-[#211A37]">Insight Pendaftaran</h2>
+              <p className="mt-1 text-[12px] leading-5 text-[#817A97]">Persentase dihitung dari jawaban yang diketahui pada masing-masing diagram.</p>
             </div>
           </div>
-
-        </section>
-
-        {/* FOOTER */}
-
-        <footer className="mt-8 flex flex-col items-center justify-center gap-2 text-center">
-          <div className="flex items-center gap-2 text-[10px] font-semibold text-[#9D97B4]">
-            <GraduationCap size={15} />
-            Kiki Creator Class
+          <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 min-[1350px]:grid-cols-3">
+            <InsightBreakdown title="Asal provinsi" description="Peserta dan pengajuan alumni yang tidak ditolak." icon={MapPin} items={provinceBreakdown} population={provinceValues.length} />
+            <InsightBreakdown title="Sumber informasi kelas" description="Jawaban peserta dan akun dari jalur alumni." icon={Megaphone} items={sourceBreakdown} population={participantMembers.length} />
+            <InsightBreakdown title="Tujuan mengikuti kelas" description="Tujuan belajar yang diisi peserta." icon={Target} items={reasonBreakdown} population={participantMembers.length} />
           </div>
+          <p className="mt-4 text-[11px] leading-5 text-[#817A97]">Alumni teridentifikasi dari pengajuan atau riwayat akses. Jawaban TikTok, Instagram, serta sumber lain yang memang diisi peserta tetap dipertahankan. Data tanpa jawaban tidak dimasukkan ke persentase.</p>
+        </section>
+      )}
 
-          <p className="text-[10px] text-[#AAA5B8]">
-            © 2026 Kiki Creator Class. All rights reserved.
-          </p>
-        </footer>
-
-      {/* =====================================================
-          ACCESS MANAGEMENT MODAL
-      ===================================================== */}
+      <footer className="flex flex-col items-center justify-center gap-1.5 py-3 text-center">
+        <div className="flex items-center gap-2 text-[11px] font-semibold text-[#9D97B4]"><GraduationCap size={15} /> Kiki Creator Class</div>
+        <p className="text-[10px] text-[#AAA5B8]">© 2026 Kiki Creator Class. All rights reserved.</p>
+      </footer>
 
       {selectedMember && (
         <div
@@ -1893,11 +1188,6 @@ export default function PenggunaManager({
                 </div>
 
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[0.13em] text-[#D8C7FF]">
-                    <Sparkles size={12} />
-                    Access Management
-                  </div>
-
                   <h3
                     id="access-modal-title"
                     className="mt-1.5 text-[16px] font-semibold tracking-tight sm:text-[17px]"
@@ -1965,65 +1255,16 @@ export default function PenggunaManager({
 
                   <p className="mt-1 flex items-center gap-1.5 text-[11px] text-[#9D97B4]">
                     <Phone size={12} />
-                    {selectedMember.phone ||
+                    {selectedMember.whatsapp_number || selectedMember.phone ||
                       "Nomor belum tersedia"}
                   </p>
 
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <RoleBadges roles={selectedMember.roles} compact />
-                    {!selectedMember.roles.includes("instructor") && !selectedMember.roles.includes("admin") && (
-                      <button
-                        type="button"
-                        onClick={() => void activateMentor(selectedMember)}
-                        disabled={mentorBusyId === selectedMember.id}
-                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 text-[10px] font-semibold text-violet-800 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-60"
-                        title="Aktifkan akun ini sebagai Mentor"
-                      >
-                        <GraduationCap size={13} />
-                        {mentorBusyId === selectedMember.id ? "Memproses..." : "Jadikan Mentor"}
-                      </button>
-                    )}
+
                   </div>
                 </div>
 
-              </section>
-
-              {/* REGISTRATION DETAILS */}
-              <section className="rounded-[22px] bg-white p-4 shadow-sm ring-1 ring-slate-200/70 sm:p-5">
-                <div className="mb-3">
-                  <h4 className="text-[14px] font-semibold text-[#202742]">
-                    Informasi pendaftaran
-                  </h4>
-                  <p className="mt-1 text-[10px] leading-5 text-slate-500">
-                    Data yang diisi peserta ketika membuat akun.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="min-w-0 rounded-xl bg-[#f7f7fb] p-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">WhatsApp</p>
-                    <p className="mt-1 break-words text-xs font-semibold text-[#28304a]">
-                      {selectedMember.whatsapp_number || selectedMember.phone || "Belum diisi"}
-                    </p>
-                  </div>
-                  <div className="min-w-0 rounded-xl bg-[#f7f7fb] p-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Alamat domisili</p>
-                    <p className="mt-1 break-words text-xs font-semibold text-[#28304a]">
-                      {selectedMember.address || "Belum diisi"}
-                    </p>
-                  </div>
-                  <div className="min-w-0 rounded-xl bg-[#f7f7fb] p-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Mengetahui dari</p>
-                    <p className="mt-1 break-words text-xs font-semibold text-[#28304a]">
-                      {selectedMember.acquisition_source || "Data lama / belum diisi"}
-                    </p>
-                  </div>
-                  <div className="min-w-0 rounded-xl bg-[#f7f7fb] p-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Tujuan mengikuti kelas</p>
-                    <p className="mt-1 break-words text-xs font-semibold text-[#28304a]">
-                      {selectedMember.registration_reason || "Data lama / belum diisi"}
-                    </p>
-                  </div>
-                </div>
               </section>
 
               {/* GRANT ACCESS */}
@@ -2049,10 +1290,9 @@ export default function PenggunaManager({
 
                 </div>
 
-                {availableCourses.length === 0 ? (
+                {grantableCourses.length === 0 ? (
                   <div className="mt-4 rounded-xl bg-[#FFF6E6] p-4 text-[11px] font-medium text-[#996B20]">
-                    Belum ada kelas yang tersedia. Tambahkan
-                    kelas terlebih dahulu melalui Manajemen Kelas.
+                    {availableCourses.length === 0 ? "Belum ada kelas yang tersedia." : "Semua kelas yang tersedia sudah aktif untuk peserta ini."}
                   </div>
                 ) : (
                   <div className="mt-5">
@@ -2068,14 +1308,15 @@ export default function PenggunaManager({
 
                       <select
                         id="access-course"
-                        value={selectedCourseId}
+                        value={canGrant ? selectedCourseId : ""}
                         onChange={(e) =>
                           setSelectedCourseId(e.target.value)
                         }
                         disabled={saving}
                         className="h-12 min-w-0 flex-1 rounded-xl border border-transparent bg-white px-4 text-[12px] font-medium text-[#584C6E] outline-none focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20 disabled:opacity-60"
                       >
-                        {availableCourses.map((course) => (
+                        <option value="">Pilih kelas</option>
+                        {grantableCourses.map((course) => (
                           <option
                             key={course.id}
                             value={course.id}
@@ -2088,7 +1329,7 @@ export default function PenggunaManager({
                       <button
                         type="button"
                         onClick={() => void grantAccess()}
-                        disabled={saving || !selectedCourseId}
+                        disabled={saving || !canGrant}
                         className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#6D28D9] px-4 text-[12px] font-semibold text-white transition hover:bg-[#5B21B6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {saving ? (
@@ -2105,7 +1346,7 @@ export default function PenggunaManager({
 
                     </div>
 
-                    {selectedCourse && (
+                    {selectedCourse && canGrant && (
                       <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#F3EEFF] px-3.5 py-3">
                         <div className="min-w-0">
                           <p className="text-[10px] text-[#9D97B4]">
@@ -2170,7 +1411,7 @@ export default function PenggunaManager({
                   <div className="space-y-3">
 
                     {selectedActiveCourses.map((item) => {
-                      const course = courses.find(
+                      const course = courseOptions.find(
                         (c) => c.id === item.course_id
                       );
 
@@ -2223,28 +1464,6 @@ export default function PenggunaManager({
                 )}
 
               </section>
-
-              {/* PERMANENT ACCESS INFORMATION */}
-
-              <div className="flex items-start gap-3 rounded-[18px] bg-[#F3EEFF] p-4">
-
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#6D28D9]">
-                  <ShieldCheck size={18} />
-                </div>
-
-                <div>
-                  <p className="text-[12px] font-semibold text-[#5B21B6]">
-                    Sistem Akses Permanen
-                  </p>
-
-                  <p className="mt-1 text-[11px] leading-5 text-[#716687]">
-                    Akses kelas bersifat permanen sesuai konfigurasi
-                    database. Jika akses dicabut, status enrollment
-                    akan berubah menjadi revoked.
-                  </p>
-                </div>
-
-              </div>
 
             </div>
 
@@ -2350,11 +1569,11 @@ export default function PenggunaManager({
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <div className="rounded-xl bg-[#F8F7FC] p-2.5">
                     <p className="text-[9px] font-bold uppercase tracking-wide text-[#9D97B4]">Mengetahui kelas dari</p>
-                    <p className="mt-1 break-words text-[11px] font-semibold leading-5 text-[#584C6E]">{selectedDetailMember.acquisition_source || "Belum diisi / data lama"}</p>
+                    <p className="mt-1 break-words text-[11px] font-semibold leading-5 text-[#584C6E]">{sourceLabel(selectedDetailMember, alumniIds) || "Belum diisi / data lama"}</p>
                   </div>
                   <div className="rounded-xl bg-[#F8F7FC] p-2.5">
                     <p className="text-[9px] font-bold uppercase tracking-wide text-[#9D97B4]">Tujuan mengikuti kelas</p>
-                    <p className="mt-1 break-words text-[11px] font-semibold leading-5 text-[#584C6E]">{selectedDetailMember.registration_reason || "Belum diisi / data lama"}</p>
+                    <p className="mt-1 break-words text-[11px] font-semibold leading-5 text-[#584C6E]">{purposeLabel(selectedDetailMember, alumniIds, alumniRequests.filter((request) => alumniLinks.get(request.id) === selectedDetailMember.id)) || "Belum diisi / data lama"}</p>
                   </div>
                 </div>
               </section>
@@ -2370,7 +1589,7 @@ export default function PenggunaManager({
                 {detailActiveCourses.length > 0 ? (
                   <div className="space-y-2">
                     {detailActiveCourses.map((enrollment) => {
-                      const course = courses.find((item) => item.id === enrollment.course_id);
+                      const course = courseOptions.find((item) => item.id === enrollment.course_id);
                       return (
                         <div key={enrollment.id} className="flex items-center justify-between gap-3 rounded-xl bg-[#F8F7FC] px-3 py-2.5">
                           <p className="min-w-0 truncate text-[11px] font-semibold text-[#584C6E]">{course?.title || "Kelas tidak ditemukan"}</p>

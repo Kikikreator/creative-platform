@@ -23,7 +23,7 @@ export async function GET(request: Request, { params }: RouteContext) {
 
   const projectResult = await context.supabase
     .from("design_orders")
-    .select("id,project_code,customer_name,whatsapp_number,customer_email,business_name,service_name_snapshot,package_name_snapshot,output_summary_snapshot,brief,total_amount,dp_percentage,dp_amount,final_amount,amount_paid,created_at,start_date,target_completion_date")
+    .select("id,project_code,customer_name,whatsapp_number,customer_email,business_name,service_name_snapshot,package_name_snapshot,output_summary_snapshot,brief,total_amount,base_service_amount,dp_percentage,dp_amount,final_amount,amount_paid,created_at,start_date,target_completion_date")
     .eq("id", invoice.project_id)
     .maybeSingle();
 

@@ -8,8 +8,9 @@ import {
   normalizeTaskRichText,
   TaskRichTextEditor,
 } from "@/components/ui/task-rich-text";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useMaterialAutoSync, isMaterialAccessError } from "@/lib/materials/material-workspace";
 import {
   BookOpen,
   CalendarClock,
@@ -208,7 +209,13 @@ export default function MentorTaskManager({
     [lessons, form.section_id]
   );
 
+  const requestRef = useRef(0);
+  const optionRequestRef = useRef(0);
+  const courseRef = useRef(selectedCourseId);
+  courseRef.current = selectedCourseId;
   const loadData = useCallback(async () => {
+    const requestId = ++requestRef.current;
+    ++optionRequestRef.current;
     if (!selectedCourseId) {
       setSections([]);
       setLessons([]);
@@ -225,11 +232,7 @@ export default function MentorTaskManager({
 
     try {
       const [sectionResult, taskResult, settingsResult] = await Promise.all([
-        supabase
-          .from("course_sections")
-          .select("id, course_id, title, position")
-          .eq("course_id", selectedCourseId)
-          .order("position", { ascending: true }),
+        supabase.rpc("material_task_options", { p_course_id: selectedCourseId }),
         supabase
           .from("course_tasks")
           .select("*")
@@ -242,6 +245,7 @@ export default function MentorTaskManager({
           .maybeSingle(),
       ]);
 
+      if (requestId !== requestRef.current || courseRef.current !== selectedCourseId) return;
       if (sectionResult.error) throw sectionResult.error;
       if (taskResult.error) throw taskResult.error;
 
@@ -258,35 +262,41 @@ export default function MentorTaskManager({
         setSettingsWarning("");
       }
 
-      const nextSections = (sectionResult.data ?? []) as SectionRow[];
-      setSections(nextSections);
+      const curriculum = sectionResult.data as { sections: SectionRow[]; lessons: LessonRow[] } | null;
+      setSections(curriculum?.sections ?? []);
+      setLessons(curriculum?.lessons ?? []);
       setTasks((taskResult.data ?? []) as CourseTask[]);
-
-      if (nextSections.length > 0) {
-        const { data, error: lessonError } = await supabase
-          .from("lessons")
-          .select("id, section_id, title, position, status")
-          .in("section_id", nextSections.map((section) => section.id))
-          .order("position", { ascending: true });
-        if (lessonError) throw lessonError;
-        setLessons((data ?? []) as LessonRow[]);
-      } else {
-        setLessons([]);
-      }
     } catch (err) {
+      if (requestId !== requestRef.current || courseRef.current !== selectedCourseId) return;
       setError(messageOf(err));
       setSections([]);
       setLessons([]);
       setTasks([]);
       setFinalTaskId(null);
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current && courseRef.current === selectedCourseId) setLoading(false);
     }
   }, [selectedCourseId, supabase]);
 
   useEffect(() => {
     void loadData();
+    return () => { ++requestRef.current; ++optionRequestRef.current; };
   }, [loadData]);
+
+  const refreshCurriculum = async () => {
+    if (!selectedCourseId) return;
+    const requestId = ++optionRequestRef.current;
+    const response = await supabase.rpc("material_task_options", { p_course_id: selectedCourseId });
+    const { data, error: optionError } = response;
+    if (requestId !== optionRequestRef.current || courseRef.current !== selectedCourseId) return;
+    if (optionError) {
+      if (isMaterialAccessError(optionError)) { setSections([]); setLessons([]); setTasks([]); setError(optionError.message); }
+      return;
+    }
+    const curriculum = data as { sections: SectionRow[]; lessons: LessonRow[] } | null;
+    if (curriculum) { setSections(curriculum.sections ?? []); setLessons(curriculum.lessons ?? []); }
+  };
+  useMaterialAutoSync(selectedCourseId, loading || saving || formOpen || Boolean(deletingId), refreshCurriculum);
 
   function openCreateForm(sectionId?: string) {
     setEditingTaskId(null);
@@ -514,7 +524,10 @@ export default function MentorTaskManager({
             <select
               id="task-course"
               value={selectedCourseId}
+              disabled={saving || Boolean(deletingId) || savingFinalTask}
               onChange={(event) => {
+                ++requestRef.current; ++optionRequestRef.current;
+                setSections([]); setLessons([]); setTasks([]); setLoading(true);
                 setSelectedCourseId(event.target.value);
                 setFormOpen(false);
                 setEditingTaskId(null);

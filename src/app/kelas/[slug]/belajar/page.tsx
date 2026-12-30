@@ -271,7 +271,7 @@ export default async function BelajarKelasPage({
       return (
         <LearningRoom
           course={learningCourse}
-          sections={sections}
+          sections={[]}
           lessons={[]}
           contents={[]}
           tasks={[]}
@@ -316,7 +316,7 @@ export default async function BelajarKelasPage({
       return (
         <LearningRoom
           course={learningCourse}
-          sections={sections}
+          sections={sections.filter((section) => lessons.some((lesson) => lesson.section_id === section.id))}
           lessons={lessons}
           contents={[]}
           tasks={[]}
@@ -356,7 +356,7 @@ export default async function BelajarKelasPage({
     return (
       <LearningRoom
         course={learningCourse}
-        sections={sections}
+        sections={sections.filter((section) => lessons.some((lesson) => lesson.section_id === section.id))}
         lessons={lessons}
         contents={contents}
         tasks={[]}
@@ -373,6 +373,14 @@ export default async function BelajarKelasPage({
   }
 
   const tasks = (taskData ?? []) as LearningTask[];
+  // Bab yang baru dibuat belum mempunyai status sendiri. Tampilkan hanya Bab
+  // dengan materi atau tugas terbit; Bab khusus tugas tetap dapat diakses.
+  const visibleSectionIds = new Set([
+    ...lessons.map((lesson) => lesson.section_id),
+    ...tasks.map((task) => task.section_id),
+  ]);
+  const visibleSections = sections.filter((section) => visibleSectionIds.has(section.id));
+
 
   // ==========================================
   // LOAD CURRENT PARTICIPANT SUBMISSIONS
@@ -425,7 +433,7 @@ export default async function BelajarKelasPage({
   return (
     <LearningRoom
       course={learningCourse}
-      sections={sections}
+      sections={visibleSections}
       lessons={lessons}
       contents={contents}
       tasks={tasks}

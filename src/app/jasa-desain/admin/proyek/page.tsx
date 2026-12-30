@@ -14,6 +14,7 @@ type ProjectRow = {
   service_name_snapshot: string;
   package_name_snapshot: string;
   total_amount: number;
+  base_service_amount: number | null;
   amount_paid: number;
   status: string;
   progress_percent: number;
@@ -45,7 +46,7 @@ function inPeriod(project: ProjectRow, period: ReturnType<typeof getDesignPeriod
   if (project.status === "completed") return monthOf(project.completed_at || project.created_at) === period.key;
   const startMonth = monthOf(project.start_date || project.created_at);
   const endMonth = monthOf(project.target_completion_date || project.start_date || project.created_at);
-  return Boolean(startMonth && endMonth && startMonth <= period.key && endMonth >= period.key);
+  return Boolean(startMonth && endMonth && startMonth <= period.key && (endMonth >= period.key || period.key === new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit"}).format(new Date())));
 }
 
 export default async function AdminDesignProjectsPage({ searchParams }: Props) {
@@ -57,7 +58,7 @@ export default async function AdminDesignProjectsPage({ searchParams }: Props) {
 
   const supabase = context.supabase;
   const { data, error } = await supabase.from("design_orders")
-    .select("id,project_code,customer_name,service_name_snapshot,package_name_snapshot,total_amount,amount_paid,status,progress_percent,start_date,target_completion_date,completed_at,created_at,assigned_designer_id,public_calendar_opt_in")
+    .select("id,project_code,customer_name,service_name_snapshot,package_name_snapshot,total_amount,base_service_amount,amount_paid,status,progress_percent,start_date,target_completion_date,completed_at,created_at,assigned_designer_id,public_calendar_opt_in")
     .neq("status", "cancelled")
     .order("created_at", { ascending: false })
     .limit(2000);

@@ -6,9 +6,7 @@ import {
   BookOpen,
   BookOpenCheck,
   ClipboardList,
-  ClipboardCheck,
   CreditCard,
-  FileCheck2,
   GraduationCap,
   LayoutDashboard,
   Percent,
@@ -31,6 +29,17 @@ export type AdminNavSection = {
   label: string;
   items: AdminNavItem[];
 };
+
+export const ADMIN_TASKS_PATH = "/admin/tugas";
+export const ADMIN_TASK_REVIEW_PATH = "/admin/pemeriksaan-tugas";
+
+export type AdminTaskTab = "tasks" | "review";
+
+export function getAdminTaskTab(pathname: string): AdminTaskTab | null {
+  if (pathname === ADMIN_TASKS_PATH || pathname.startsWith(`${ADMIN_TASKS_PATH}/`)) return "tasks";
+  if (pathname === ADMIN_TASK_REVIEW_PATH || pathname.startsWith(`${ADMIN_TASK_REVIEW_PATH}/`)) return "review";
+  return null;
+}
 
 export const adminNavigation: AdminNavSection[] = [
   {
@@ -58,18 +67,8 @@ export const adminNavigation: AdminNavSection[] = [
       },
       {
         title: "Manajemen Tugas",
-        href: "/admin/tugas",
+        href: ADMIN_TASKS_PATH,
         icon: ClipboardList,
-      },
-      {
-        title: "Pemeriksaan Tugas",
-        href: "/admin/pemeriksaan-tugas",
-        icon: ClipboardCheck,
-      },
-      {
-        title: "Tinjau Publikasi Mentor",
-        href: "/admin/mentor/publikasi",
-        icon: FileCheck2,
       },
       {
         title: "Sertifikat & Kelulusan",
@@ -182,19 +181,10 @@ export function getAdminPageMeta(pathname: string) {
     };
   }
 
-  if (pathname.startsWith("/admin/tugas")) {
+  if (getAdminTaskTab(pathname)) {
     return {
       title: "Manajemen Tugas",
-      description:
-        "Buat tugas kelas dan atur mentor yang bertanggung jawab memeriksa peserta.",
-    };
-  }
-
-  if (pathname.startsWith("/admin/pemeriksaan-tugas")) {
-    return {
-      title: "Pemeriksaan Tugas",
-      description:
-        "Periksa pengumpulan tugas peserta dari seluruh kelas sebagai pemeriksa cadangan.",
+      description: "Kelola tugas kelas dan periksa pengumpulan tugas peserta.",
     };
   }
 
@@ -202,14 +192,6 @@ export function getAdminPageMeta(pathname: string) {
     return {
       title: "Sertifikat & Kelulusan",
       description: "Atur syarat kelulusan dan penerbitan sertifikat otomatis per kelas.",
-    };
-  }
-
-  if (pathname.startsWith("/admin/mentor/publikasi")) {
-    return {
-      title: "Tinjau Publikasi Mentor",
-      description:
-        "Periksa materi yang diajukan Mentor sebelum ditampilkan kepada peserta.",
     };
   }
 

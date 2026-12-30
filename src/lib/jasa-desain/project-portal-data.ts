@@ -18,6 +18,7 @@ export type ProjectPortalProject = {
   free_revision_count: number;
   additional_revision_fee: number;
   total_amount: number;
+  base_service_amount: number | null;
   dp_percentage: number;
   dp_amount: number;
   payment_plan: "dp" | "full";
@@ -34,6 +35,7 @@ export type ProjectPortalProject = {
 export type ProjectPortalInvoice = {
   id: string;
   invoice_number: string;
+  revision_request_id: string | null;
   invoice_type: string;
   description: string;
   amount: number;
@@ -62,6 +64,7 @@ export type ProjectPortalRevision = {
   status: string;
   requested_at: string;
   completed_at: string | null;
+  attachment_paths: string[] | null;
 };
 
 export type ProjectPortalFile = {
@@ -92,6 +95,7 @@ export type ProjectPortalData = {
   designerName: string | null;
   paymentMethods: ProjectPortalPaymentMethod[];
   allowFullPayment: boolean;
+  billingLoadError: boolean;
   testimonialStatus: "pending" | "published" | "rejected" | null;
 };
 
@@ -128,11 +132,11 @@ export const getProjectPortalData = cache(async (): Promise<ProjectPortalData> =
 
   const [projectResult, invoiceResult, eventResult, revisionResult, fileResult, paymentMethodsResult, settingsResult, testimonialResult] = await Promise.all([
     db.from("design_orders")
-      .select("id,request_id,project_code,customer_name,whatsapp_number,service_name_snapshot,package_name_snapshot,output_summary_snapshot,free_revision_count,additional_revision_fee,total_amount,dp_percentage,dp_amount,payment_plan,amount_paid,status,progress_percent,start_date,target_completion_date,created_at,completed_at,assigned_designer_id")
+      .select("id,request_id,project_code,customer_name,whatsapp_number,service_name_snapshot,package_name_snapshot,output_summary_snapshot,free_revision_count,additional_revision_fee,total_amount,base_service_amount,dp_percentage,dp_amount,payment_plan,amount_paid,status,progress_percent,start_date,target_completion_date,created_at,completed_at,assigned_designer_id")
       .eq("id", session.project_id)
       .maybeSingle(),
     db.from("design_invoices")
-      .select("id,invoice_number,invoice_type,description,amount,status,due_date,created_at,updated_at,verified_at,payment_reference,payment_method")
+      .select("id,invoice_number,revision_request_id,invoice_type,description,amount,status,due_date,created_at,updated_at,verified_at,payment_reference,payment_method")
       .eq("project_id", session.project_id)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true }),
@@ -143,7 +147,7 @@ export const getProjectPortalData = cache(async (): Promise<ProjectPortalData> =
       .order("event_date", { ascending: true })
       .order("id", { ascending: true }),
     db.from("design_revision_requests")
-      .select("id,revision_number,description,additional_fee,status,requested_at,completed_at")
+      .select("id,revision_number,description,additional_fee,status,requested_at,completed_at,attachment_paths")
       .eq("project_id", session.project_id)
       .order("requested_at", { ascending: true })
       .order("id", { ascending: true }),
@@ -219,6 +223,7 @@ export const getProjectPortalData = cache(async (): Promise<ProjectPortalData> =
     files,
     designerName: designerResult.data?.display_name ?? null,
     paymentMethods,
+    billingLoadError: Boolean(invoiceResult.error || revisionResult.error),
     allowFullPayment: settingsResult.data?.allow_full_payment ?? true,
     testimonialStatus: testimonialResult.data?.status ?? null,
   };

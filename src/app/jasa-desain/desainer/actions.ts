@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getDesignDesignerContext } from "@/lib/jasa-desain/auth-server";
+import { workflowError } from "@/lib/jasa-desain/project-session";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 export async function updateDesignerProjectProgress(formData: FormData) {
@@ -16,65 +17,15 @@ export async function updateDesignerProjectProgress(formData: FormData) {
   if (!projectId || !Number.isInteger(progress) || progress < 0 || progress > 100) return { success: false, message: "Data progres tidak valid." };
   const allowed = new Set(["scheduled", "in_progress", "revision", "on_hold"]);
   if (!allowed.has(status)) return { success: false, message: "Status proyek tidak valid." };
-  const adminDb = createServiceRoleClient();
-  const { data: currentProject, error: projectLookupError } = await adminDb
-    .from("design_orders")
-    .select("status")
-    .eq("id", projectId)
-    .eq("assigned_designer_id", team.id)
-    .maybeSingle();
-  if (projectLookupError) return { success: false, message: `Gagal memeriksa penugasan proyek: ${projectLookupError.message}` };
-  if (!currentProject) return { success: false, message: "Proyek tidak ditemukan pada penugasan akun ini." };
-  if (!["scheduled", "in_progress", "revision", "on_hold"].includes(currentProject.status)) {
-    return { success: false, message: "Status proyek ini tidak dapat diubah dari workspace desainer." };
-  }
-  if (currentProject.status === "revision") {
-    const { count: unpaidRevisionInvoices } = await adminDb.from("design_invoices").select("id", { count: "exact", head: true }).eq("project_id", projectId).eq("invoice_type", "revision").in("status", ["unpaid", "proof_submitted", "rejected"]);
-    if ((unpaidRevisionInvoices ?? 0) > 0) return { success: false, message: "Revisi tambahan menunggu pembayaran terverifikasi sebelum dikerjakan." };
-    const { data: activeRevision } = await adminDb.from("design_revision_requests")
-      .select("id")
-      .eq("project_id", projectId)
-      .in("status", ["submitted", "reviewed"])
-      .order("requested_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (activeRevision) {
-      const { error: revisionUpdateError } = await adminDb
-        .from("design_revision_requests")
-        .update({ status: "in_progress" })
-        .eq("id", activeRevision.id);
-      if (revisionUpdateError) return { success: false, message: `Status revisi belum berhasil diperbarui: ${revisionUpdateError.message}` };
-    }
-  }
-  const { data: updatedProject, error: updateError } = await adminDb.from("design_orders")
-    .update({ progress_percent: progress, status, updated_at: new Date().toISOString() })
-    .eq("id", projectId)
-    .eq("assigned_designer_id", team.id)
-    .select("id")
-    .maybeSingle();
-  if (updateError) {
-    if (updateError.code === "42501" || /permission denied/i.test(updateError.message)) {
-      return { success: false, message: "Database belum memberikan izin pembaruan progres kepada service role. Terapkan migration izin progres desainer, lalu coba kembali." };
-    }
-    return { success: false, message: updateError.message };
-  }
-  if (!updatedProject) return { success: false, message: "Proyek tidak lagi berada pada penugasan akun ini. Muat ulang halaman dan coba kembali." };
-
-  const { error: eventError } = await adminDb.from("design_project_events").insert({
-    project_id: projectId,
-    event_type: "progress_updated",
-    title: "Progres proyek diperbarui",
-    description: `Tim desain memperbarui progres menjadi ${progress}% dengan status ${status.replaceAll("_", " ")}.`,
-    visible_to_customer: true,
-    created_by: user.id,
+  const { data, error } = await createServiceRoleClient().rpc("design_update_progress_v2", {
+    p_project_id: projectId, p_team_id: team.id, p_user_id: user.id,
+    p_progress: progress, p_status: status,
   });
+  if (error || !data?.success) return { success: false, message: workflowError(error, "Progres belum dapat diperbarui.") };
   revalidatePath("/jasa-desain/desainer");
   revalidatePath("/jasa-desain/desainer/kalender");
   revalidatePath("/jasa-desain/desainer/pengiriman");
-  revalidatePath("/jasa-desain/proyek");
-  if (eventError) {
-    return { success: true, message: `Progres berhasil diperbarui, tetapi riwayat aktivitas belum tercatat: ${eventError.message}` };
-  }
+  revalidatePath("/jasa-desain/proyek", "layout");
   return { success: true, message: "Progres proyek berhasil diperbarui." };
 }
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { useConfirmDialog } from "@/components/ui/confirm-dialog-provider";
-import Link from "next/link";
 import {
   useCallback,
   useEffect,
@@ -12,12 +11,15 @@ import {
 } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
+  readMaterialWorkspace, writeMaterialWorkspace, sweepUnusedMaterialFiles,
+  useMaterialAutoSync, isMaterialAccessError, isMaterialConflict, type MaterialAction, type MaterialEdit,
+} from "@/lib/materials/material-workspace";
+import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
   BookOpen,
   CheckCircle2,
-  ClipboardCheck,
   File,
   FileText,
   Eye,
@@ -32,10 +34,8 @@ import {
   PlayCircle,
   Plus,
   RefreshCw,
-  Send,
   Trash2,
   Type,
-  Undo2,
   Video,
   X,
 } from "lucide-react";
@@ -97,28 +97,13 @@ type MiniContent = {
 type ChapterLesson = Lesson & { contents: MiniContent[] };
 type ChapterPayload = { section: Section; lessons: ChapterLesson[] };
 
-type ChapterDraft = {
+type LegacyChapterDraft = {
   id: string;
-  section_id: string;
-  payload: ChapterPayload;
-  base_snapshot: ChapterPayload | null;
-  is_deleted: boolean;
-  status: "draft" | "pending" | "revision_requested" | "approved";
-  admin_note: string | null;
-  submitted_at: string | null;
+  title: string;
   updated_at: string;
 };
 
-type ChapterSubmission = {
-  id: string;
-  section_id: string;
-  title: string;
-  action: "create" | "update" | "delete";
-  status: "pending" | "approved" | "revision_requested";
-  admin_note: string | null;
-  submitted_at: string;
-  reviewed_at: string | null;
-};
+type PublicationStatus = "draft" | "published";
 
 function createEntityId() {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -167,7 +152,9 @@ const inputClass =
 const labelClass = "block text-sm font-medium leading-5 text-slate-700";
 
 function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Terjadi kesalahan. Coba kembali.";
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === "object" && "message" in error && typeof error.message === "string") return error.message;
+  return "Terjadi kesalahan. Coba kembali.";
 }
 
 function contentIcon(type: ContentType) {
@@ -248,9 +235,14 @@ export default function MentorContentManager({
   const [sections, setSections] = useState<Section[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [contents, setContents] = useState<MiniContent[]>([]);
-  const [drafts, setDrafts] = useState<ChapterDraft[]>([]);
-  const [submissions, setSubmissions] = useState<ChapterSubmission[]>([]);
-  const [officialSnapshots, setOfficialSnapshots] = useState<Record<string, ChapterPayload>>({});
+  const [legacyDrafts, setLegacyDrafts] = useState<LegacyChapterDraft[]>([]);
+  const loadRequest = useRef(0);
+  const revisionRef = useRef("");
+  const [workspaceRevision, setWorkspaceRevision] = useState("");
+  const activeEnrollmentsRef = useRef(0);
+  const sectionEditRef = useRef<MaterialEdit<Section>>({ revision: "", row: null });
+  const lessonEditRef = useRef<MaterialEdit<Lesson>>({ revision: "", row: null });
+  const contentEditRef = useRef<MaterialEdit<MiniContent>>({ revision: "", row: null });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -279,6 +271,7 @@ export default function MentorContentManager({
   const [videoUrl, setVideoUrl] = useState("");
   const [duration, setDuration] = useState("0");
   const [isPreview, setIsPreview] = useState(false);
+  const [lessonStatus, setLessonStatus] = useState<PublicationStatus>("draft");
   const [selectedLessonPdf, setSelectedLessonPdf] = useState<File | null>(null);
   const [existingLessonPdfName, setExistingLessonPdfName] = useState("");
 
@@ -292,9 +285,9 @@ export default function MentorContentManager({
   const [linkUrl, setLinkUrl] = useState("");
   const [linkLabel, setLinkLabel] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [contentStatus, setContentStatus] = useState<PublicationStatus>("draft");
 
   const selectedCourse = courses.find((course) => course.id === courseId) ?? null;
-  const draftMap = useMemo(() => new Map(drafts.map((draft) => [draft.section_id, draft])), [drafts]);
   const activeContents = sortByPosition(contents.filter((item) => item.lesson_id === activeLessonId));
 
   const makePayload = useCallback((
@@ -309,149 +302,55 @@ export default function MentorContentManager({
     })),
   }), [contents, lessons]);
 
-  const loadData = useCallback(async (options?: { preserveView?: boolean }) => {
+  const loadData = useCallback(async (options?: { preserveView?: boolean; silent?: boolean }) => {
+    const requestId = ++loadRequest.current;
     const preserveView = options?.preserveView ?? false;
+    const silent = options?.silent ?? false;
     if (!courseId) {
-      setSections([]);
-      setLessons([]);
-      setContents([]);
-      setDrafts([]);
-      setSubmissions([]);
-      setOfficialSnapshots({});
-      setLoading(false);
-      setRefreshing(false);
+      revisionRef.current = ""; setWorkspaceRevision(""); activeEnrollmentsRef.current = 0;
+      setSections([]); setLessons([]); setContents([]); setLegacyDrafts([]);
+      setLoading(false); setRefreshing(false);
       return;
     }
-
-    if (preserveView) setRefreshing(true);
-    else setLoading(true);
-    setError("");
+    if (!preserveView) { revisionRef.current = ""; setWorkspaceRevision(""); setLoading(true); }
+    else if (!silent) setRefreshing(true);
+    if (!silent) setError("");
     try {
-      const { data: userResult, error: userError } = await supabase.auth.getUser();
-      if (userError) throw userError;
-      const userId = userResult.user?.id;
-      if (!userId) throw new Error("Sesi Mentor tidak ditemukan. Silakan login kembali.");
-
-      const { data: sectionRows, error: sectionError } = await supabase
-        .from("course_sections")
-        .select("*")
-        .eq("course_id", courseId)
-        .order("position", { ascending: true });
-      if (sectionError) throw sectionError;
-      const baseSections = (sectionRows ?? []) as Section[];
-      const sectionIds = baseSections.map((item) => item.id);
-
-      let baseLessons: Lesson[] = [];
-      let baseContents: MiniContent[] = [];
-      if (sectionIds.length) {
-        const { data: lessonRows, error: lessonError } = await supabase
-          .from("lessons")
-          .select("*")
-          .in("section_id", sectionIds)
-          .order("position", { ascending: true });
-        if (lessonError) throw lessonError;
-        baseLessons = (lessonRows ?? []) as Lesson[];
-        const lessonIds = baseLessons.map((item) => item.id);
-        if (lessonIds.length) {
-          const { data: contentRows, error: contentError } = await supabase
-            .from("lesson_contents")
-            .select("*")
-            .in("lesson_id", lessonIds)
-            .order("position", { ascending: true });
-          if (contentError) throw contentError;
-          baseContents = (contentRows ?? []) as MiniContent[];
-        }
+      const payload = await readMaterialWorkspace<Section, Lesson, MiniContent, LegacyChapterDraft>(supabase, courseId);
+      if (requestId !== loadRequest.current) return;
+      if (payload.revision !== revisionRef.current) {
+        revisionRef.current = payload.revision;
+        setWorkspaceRevision(payload.revision);
+        setSections(sortByPosition(payload.sections));
+        setLessons(sortByPosition(payload.lessons));
+        setContents(sortByPosition(payload.contents));
       }
-
-      const officialMap: Record<string, ChapterPayload> = {};
-      for (const section of baseSections) {
-        officialMap[section.id] = {
-          section,
-          lessons: sortByPosition(baseLessons.filter((lesson) => lesson.section_id === section.id)).map((lesson) => ({
-            ...lesson,
-            contents: sortByPosition(baseContents.filter((item) => item.lesson_id === lesson.id)),
-          })),
-        };
-      }
-      // Use a server-generated JSON snapshot as the exact concurrency baseline.
-      // This prevents timestamp/serialization differences from causing false conflicts.
-      const { data: snapshotRows, error: snapshotError } = await supabase.rpc("get_mentor_course_chapter_snapshots", {
-        p_course_id: courseId,
-      });
-      if (snapshotError) throw snapshotError;
-      for (const snapshot of (snapshotRows ?? []) as ChapterPayload[]) {
-        if (snapshot?.section?.id) officialMap[snapshot.section.id] = snapshot;
-      }
-
-      const [{ data: draftRows, error: draftError }, { data: submissionRows, error: submissionError }] = await Promise.all([
-        supabase
-          .from("mentor_chapter_drafts")
-          .select("id, section_id, payload, base_snapshot, is_deleted, status, admin_note, submitted_at, updated_at")
-          .eq("mentor_user_id", userId)
-          .eq("course_id", courseId)
-          .order("updated_at", { ascending: false }),
-        supabase
-          .from("mentor_chapter_submissions")
-          .select("id, section_id, title, action, status, admin_note, submitted_at, reviewed_at")
-          .eq("mentor_user_id", userId)
-          .eq("course_id", courseId)
-          .order("submitted_at", { ascending: false })
-          .limit(12),
-      ]);
-      if (draftError) throw draftError;
-      if (submissionError) throw submissionError;
-      const nextDrafts = (draftRows ?? []) as ChapterDraft[];
-      const nextSubmissions = (submissionRows ?? []) as ChapterSubmission[];
-
-      const sectionMap = new Map<string, Section>(baseSections.map((item) => [item.id, item]));
-      const lessonMap = new Map<string, Lesson>(baseLessons.map((item) => [item.id, item]));
-      const contentMap = new Map<string, MiniContent>(baseContents.map((item) => [item.id, item]));
-
-      for (const draft of nextDrafts) {
-        const payload = draft.payload;
-        if (!payload?.section || !Array.isArray(payload.lessons)) continue;
-        sectionMap.set(draft.section_id, payload.section);
-        for (const [id, lesson] of lessonMap) {
-          if (lesson.section_id === draft.section_id) {
-            lessonMap.delete(id);
-            for (const [contentId, content] of contentMap) {
-              if (content.lesson_id === id) contentMap.delete(contentId);
-            }
-          }
-        }
-        for (const chapterLesson of payload.lessons) {
-          const { contents: nestedContents = [], ...lesson } = chapterLesson;
-          lessonMap.set(lesson.id, lesson);
-          for (const content of nestedContents) contentMap.set(content.id, content);
-        }
-      }
-
-      setOfficialSnapshots(officialMap);
-      setDrafts(nextDrafts);
-      setSubmissions(nextSubmissions);
-      setSections(sortByPosition(Array.from(sectionMap.values())));
-      setLessons(sortByPosition(Array.from(lessonMap.values())));
-      setContents(sortByPosition(Array.from(contentMap.values())));
+      activeEnrollmentsRef.current = Number(payload.active_enrollments ?? 0);
+      setLegacyDrafts(payload.legacy_drafts ?? []);
+      void sweepUnusedMaterialFiles(supabase, courseId);
     } catch (err) {
-      setError(errorMessage(err));
-      if (!preserveView) {
-        setSections([]);
-        setLessons([]);
-        setContents([]);
-        setDrafts([]);
-        setSubmissions([]);
-        setOfficialSnapshots({});
+      if (requestId !== loadRequest.current) return;
+      if (!silent || isMaterialAccessError(err)) setError(errorMessage(err));
+      if (!preserveView || isMaterialAccessError(err)) {
+        revisionRef.current = ""; setWorkspaceRevision("");
+        setSections([]); setLessons([]); setContents([]); setLegacyDrafts([]);
+        if (isMaterialAccessError(err)) setPreviewPayload(null);
       }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
-      setClientNow(Date.now());
+      if (requestId === loadRequest.current) {
+        setLoading(false); setRefreshing(false); setClientNow(Date.now());
+      }
     }
   }, [courseId, supabase]);
 
   useEffect(() => {
     void loadData();
+    return () => { loadRequest.current += 1; };
   }, [loadData]);
+
+  useMaterialAutoSync(courseId,
+    loading || saving || refreshing || sectionEditor || lessonEditor || contentEditor || Boolean(previewPayload),
+    () => loadData({ preserveView: true, silent: true }));
 
   useEffect(() => {
     if (!openSectionMenuId) return;
@@ -473,27 +372,17 @@ export default function MentorContentManager({
     };
   }, [openSectionMenuId]);
 
-  async function persistDraft(
-    section: Section,
-    lessonRows: Lesson[] = lessons,
-    contentRows: MiniContent[] = contents,
-    isDeleted = false,
-  ) {
-    const payload = makePayload(section, lessonRows, contentRows);
-    const baseSnapshot = officialSnapshots[section.id] ?? null;
-    const { error: saveError } = await supabase.rpc("save_mentor_chapter_draft", {
-      p_course_id: courseId,
-      p_section_id: section.id,
-      p_payload: payload,
-      p_base_snapshot: baseSnapshot,
-      p_is_deleted: isDeleted,
-    });
-    if (saveError) throw saveError;
+  async function writeMaterial(action: MaterialAction, data: object, expected: object | null, revision: string) {
+    try {
+      await writeMaterialWorkspace(supabase, courseId, action, data, expected, revision);
+    } catch (err) {
+      if (isMaterialConflict(err)) await loadData({ preserveView: true, silent: true });
+      throw err;
+    }
   }
 
   async function openParticipantPreview(section: Section) {
-    const draft = draftMap.get(section.id);
-    const payload = draft?.payload ?? makePayload(section);
+    const payload = makePayload(section);
     setPreviewPayload(payload);
     setPreviewLessonId(payload.lessons[0]?.id ?? "");
     setPreviewUrls({});
@@ -520,23 +409,20 @@ export default function MentorContentManager({
   }
 
   function openSection(section?: Section) {
+    sectionEditRef.current = { revision: workspaceRevision, row: section ?? null };
     setEditingSection(section?.id ?? null);
     setSectionTitle(section?.title ?? "");
     setSectionDescription(section?.description ?? "");
+    setError("");
     setSectionEditor(true);
   }
 
   async function saveSection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!sectionTitle.trim() || !courseId) return;
-    const oldSection = sections.find((item) => item.id === editingSection);
-    const lockedDraft = editingSection ? draftMap.get(editingSection) : null;
-    if (
-      lockedDraft?.status === "pending" ||
-      lockedDraft?.status === "approved" ||
-      lockedDraft?.is_deleted ||
-      (Boolean(editingSection) && !lockedDraft && Boolean(officialSnapshots[editingSection!]))
-    ) return;
+    const snapshot = sectionEditRef.current;
+    const oldSection = snapshot.row;
+    if (editingSection && !oldSection) return;
 
     setSaving(true);
     setError("");
@@ -550,13 +436,9 @@ export default function MentorContentManager({
         position: oldSection?.position ?? Math.max(-1, ...sections.map((item) => item.position)) + 1,
         created_at: oldSection?.created_at ?? new Date().toISOString(),
       };
-      const nextSections = oldSection
-        ? sections.map((item) => item.id === section.id ? section : item)
-        : [...sections, section];
-      await persistDraft(section);
-      setSections(sortByPosition(nextSections));
+      await writeMaterial("save_section", section, oldSection, snapshot.revision);
       setSectionEditor(false);
-      setNotice("Draft Bab berhasil disimpan. Tambahkan seluruh materi terlebih dahulu, lalu ajukan Bab saat sudah siap.");
+      setNotice("Bab berhasil disimpan dan tersedia di Manajemen Materi.");
       await loadData({ preserveView: true });
     } catch (err) {
       setError(errorMessage(err));
@@ -566,52 +448,21 @@ export default function MentorContentManager({
   }
 
   async function deleteSection(section: Section) {
-    const draft = draftMap.get(section.id);
-    if (
-      draft?.status === "pending" ||
-      draft?.status === "approved" ||
-      (!draft && Boolean(officialSnapshots[section.id]))
-    ) return;
+    const revision = workspaceRevision;
     const confirmed = await confirmDialog({
-      title: draft?.base_snapshot ? "Ajukan penghapusan Bab?" : "Hapus draft Bab?",
-      message: draft?.base_snapshot
-        ? `Tandai Bab \"${section.title}\" untuk diajukan sebagai penghapusan? Bab resmi baru dihapus jika Admin menyetujui.`
-        : `Hapus draft Bab \"${section.title}\" beserta seluruh materi yang sedang disusun?`,
-      confirmLabel: draft?.base_snapshot ? "Ajukan penghapusan" : "Ya, hapus draft",
+      title: "Hapus Bab?",
+      message: `Hapus Bab "${section.title}" beserta materi di dalamnya dari kurikulum resmi? Perubahan berlaku langsung.
+Bab yang terhubung dengan tugas atau progres peserta dilindungi.`,
+      confirmLabel: "Ya, hapus Bab",
       variant: "danger",
     });
     if (!confirmed) return;
-
     setSaving(true);
     setError("");
+    setNotice("");
     try {
-      if (draft?.base_snapshot || officialSnapshots[section.id]) {
-        await persistDraft(section, lessons, contents, true);
-        setNotice("Bab ditandai untuk dihapus. Ajukan Bab agar Admin dapat memeriksa dan menyetujui penghapusannya.");
-      } else {
-        const { error: discardError } = await supabase.rpc("discard_mentor_chapter_draft", {
-          p_course_id: courseId,
-          p_section_id: section.id,
-        });
-        if (discardError) throw discardError;
-        setNotice("Draft Bab berhasil dihapus.");
-      }
-      await loadData({ preserveView: true });
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function undoDeleteSection(section: Section) {
-    const draft = draftMap.get(section.id);
-    if (draft?.status === "pending" || draft?.status === "approved") return;
-    setSaving(true);
-    setError("");
-    try {
-      await persistDraft(section, lessons, contents, false);
-      setNotice("Penandaan penghapusan Bab dibatalkan.");
+      await writeMaterial("delete_section", { id: section.id }, section, revision);
+      setNotice("Bab berhasil dihapus.");
       await loadData({ preserveView: true });
     } catch (err) {
       setError(errorMessage(err));
@@ -621,6 +472,7 @@ export default function MentorContentManager({
   }
 
   function openLesson(sectionId: string, lesson?: Lesson) {
+    lessonEditRef.current = { revision: workspaceRevision, row: lesson ?? null };
     const kind = getLessonContentKind(lesson?.video_provider);
     setActiveSectionId(sectionId);
     setEditingLesson(lesson?.id ?? null);
@@ -631,6 +483,7 @@ export default function MentorContentManager({
     setVideoUrl(lesson?.video_url ?? "");
     setDuration(String(lesson?.duration_minutes ?? 0));
     setIsPreview(Boolean(lesson?.is_preview));
+    setLessonStatus(lesson?.status === "published" ? "published" : "draft");
     setSelectedLessonPdf(null);
     setExistingLessonPdfName(kind === "pdf" ? (lesson?.resource_path?.split("/").filter(Boolean).pop() ?? "File PDF tersimpan") : "");
     setError("");
@@ -645,8 +498,7 @@ export default function MentorContentManager({
     const kind = lessonContentType;
     if (!title || !activeSectionId) return;
     const section = sections.find((item) => item.id === activeSectionId);
-    const draft = draftMap.get(activeSectionId);
-    if (!section || draft?.status === "pending" || draft?.status === "approved" || draft?.is_deleted || (!draft && Boolean(officialSnapshots[section.id]))) return;
+    if (!section) return;
     if (["text", "info"].includes(kind) && !body) {
       setError(kind === "info" ? "Isi informasi wajib diisi." : "Isi materi teks wajib diisi.");
       return;
@@ -660,7 +512,8 @@ export default function MentorContentManager({
       setError("Durasi materi harus berupa angka bulat 0 atau lebih.");
       return;
     }
-    const old = lessons.find((item) => item.id === editingLesson);
+    const snapshot = lessonEditRef.current;
+    const old = snapshot.row;
     const oldKind = getLessonContentKind(old?.video_provider);
     if (kind === "pdf" && !selectedLessonPdf && !(oldKind === "pdf" && old?.resource_path)) {
       setError("Pilih dokumen PDF terlebih dahulu.");
@@ -678,10 +531,16 @@ export default function MentorContentManager({
       }
     }
 
+    const requiresConfirmation = lessonStatus === "published" && old?.status !== "published" && activeEnrollmentsRef.current > 0;
+    if (requiresConfirmation && !(await confirmDialog({
+      title: "Publikasikan Materi Inti?",
+      message: "Materi inti baru menambah persyaratan belajar peserta aktif. Sistem melindungi peserta yang sudah menyelesaikan materi dan belum menerima sertifikat. Lanjutkan publikasi?",
+      confirmLabel: "Publikasikan",
+      variant: "primary",
+    }))) return;
     setSaving(true);
     setError("");
     setNotice("");
-    let newlyUploadedPath: string | null = null;
     try {
       const lessonId = editingLesson ?? createEntityId();
       const sectionLessons = lessons.filter((item) => item.section_id === activeSectionId);
@@ -699,7 +558,6 @@ export default function MentorContentManager({
               upsert: false,
             });
           if (uploadError) throw new Error(`Gagal mengunggah PDF: ${uploadError.message}`);
-          newlyUploadedPath = path;
           resourcePath = path;
         }
       } else if (kind === "video" && oldKind === "video") {
@@ -717,26 +575,18 @@ export default function MentorContentManager({
         resource_path: resourcePath,
         duration_minutes: kind === "video" ? minutes : 0,
         is_preview: isPreview,
-        status: old?.status ?? "draft",
+        status: lessonStatus,
         position: old?.position ?? Math.max(-1, ...sectionLessons.map((item) => item.position)) + 1,
         created_at: old?.created_at ?? new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
-      const nextLessons = old
-        ? lessons.map((item) => item.id === lesson.id ? lesson : item)
-        : [...lessons, lesson];
-      await persistDraft(section, nextLessons, contents);
-      setLessons(sortByPosition(nextLessons));
+      await writeMaterial("save_lesson", { ...lesson, confirm_curriculum_change: requiresConfirmation }, old, snapshot.revision);
       setLessonEditor(false);
       setSelectedLessonPdf(null);
       setExistingLessonPdfName("");
-      setNotice("Materi Inti tersimpan di draft Bab. Kamu bisa lanjut menambah Materi Inti dan Mini Materi lainnya.");
+      setNotice("Materi Inti berhasil disimpan.");
       await loadData({ preserveView: true });
     } catch (err) {
-      if (newlyUploadedPath) {
-        await supabase.storage.from("learning-resources").remove([newlyUploadedPath]);
-      }
-
       setError(errorMessage(err));
     } finally {
       setSaving(false);
@@ -744,13 +594,13 @@ export default function MentorContentManager({
   }
 
   async function deleteLesson(lesson: Lesson) {
+    const revision = workspaceRevision;
     const section = sections.find((item) => item.id === lesson.section_id);
-    const draft = section ? draftMap.get(section.id) : null;
-    if (!section || draft?.status === "pending" || draft?.status === "approved" || draft?.is_deleted || (!draft && Boolean(officialSnapshots[section.id]))) return;
+    if (!section) return;
 
     const confirmed = await confirmDialog({
       title: "Hapus Materi Inti?",
-      message: `Hapus Materi Inti \"${lesson.title}\" dari draft Bab? Materi resmi peserta tidak berubah sebelum Bab disetujui Admin.`,
+      message: `Hapus Materi Inti \"${lesson.title}\" dari kurikulum resmi? Perubahan berlaku langsung.`,
       confirmLabel: "Ya, hapus materi",
       variant: "danger",
     });
@@ -760,13 +610,9 @@ export default function MentorContentManager({
     setError("");
     setNotice("");
     try {
-      const nextLessons = lessons.filter((item) => item.id !== lesson.id);
-      const nextContents = contents.filter((item) => item.lesson_id !== lesson.id);
-      await persistDraft(section, nextLessons, nextContents);
-      setLessons(nextLessons);
-      setContents(nextContents);
+      await writeMaterial("delete_lesson", { id: lesson.id }, lesson, revision);
       if (activeLessonId === lesson.id) setActiveLessonId("");
-      setNotice("Materi Inti dihapus dari draft Bab. Perubahan resmi berlaku setelah Bab disetujui Admin.");
+      setNotice("Materi Inti berhasil dihapus.");
       await loadData({ preserveView: true });
     } catch (err) {
 
@@ -777,15 +623,18 @@ export default function MentorContentManager({
   }
 
   function openContent(lessonId: string, item?: MiniContent) {
+    contentEditRef.current = { revision: workspaceRevision, row: item ?? null };
     setActiveLessonId(lessonId);
     setEditingContent(item?.id ?? null);
     setContentTitle(item?.title ?? "");
     setContentType(item?.content_type ?? "text");
+    setContentStatus(item?.status === "published" ? "published" : "draft");
     setContentBody(item?.body ?? "");
     setMediaUrl(item?.media_url ?? "");
     setLinkUrl(item?.link_url ?? "");
     setLinkLabel(item?.link_label ?? "");
     setSelectedFile(null);
+    setError("");
     setContentEditor(true);
   }
 
@@ -794,8 +643,7 @@ export default function MentorContentManager({
     if (!activeLessonId || !contentTitle.trim()) return;
     const lesson = lessons.find((item) => item.id === activeLessonId);
     const section = lesson ? sections.find((item) => item.id === lesson.section_id) : null;
-    const draft = section ? draftMap.get(section.id) : null;
-    if (!lesson || !section || draft?.status === "pending" || draft?.status === "approved" || draft?.is_deleted || (!draft && Boolean(officialSnapshots[section.id]))) return;
+    if (!lesson || !section) return;
     if (["text", "callout"].includes(contentType) && !contentBody.trim()) {
       setError("Isi mini materi wajib diisi.");
       return;
@@ -808,7 +656,7 @@ export default function MentorContentManager({
       setError("URL tautan wajib diisi.");
       return;
     }
-    if (["image", "pdf", "audio"].includes(contentType) && !selectedFile && !mediaUrl.trim() && !contents.find((item) => item.id === editingContent)?.resource_path) {
+    if (["image", "pdf", "audio"].includes(contentType) && !selectedFile && !mediaUrl.trim() && !contentEditRef.current.row?.resource_path) {
       setError("Pilih file atau masukkan URL file.");
       return;
     }
@@ -821,7 +669,8 @@ export default function MentorContentManager({
     setError("");
     setNotice("");
     try {
-      const old = contents.find((item) => item.id === editingContent);
+      const snapshot = contentEditRef.current;
+      const old = snapshot.row;
       let resourcePath = ["image", "pdf", "audio"].includes(contentType) && !mediaUrl.trim()
         ? old?.resource_path ?? null
         : null;
@@ -857,7 +706,9 @@ export default function MentorContentManager({
         link_url: linkUrl.trim() || null,
         link_label: linkLabel.trim() || null,
         settings: {
-          ...(old?.settings ?? {}),
+          ...Object.fromEntries(Object.entries(old?.settings ?? {}).filter(([key]) =>
+            resourcePath && !selectedFile || !["file_name", "file_size", "mime_type"].includes(key)
+          )),
           ...(selectedFile ? {
             file_name: selectedFile.name,
             file_size: selectedFile.size,
@@ -865,18 +716,14 @@ export default function MentorContentManager({
           } : {}),
         },
         position,
-        status: old?.status ?? "draft",
+        status: contentStatus,
         created_at: old?.created_at ?? new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
-      const nextContents = old
-        ? contents.map((current) => current.id === item.id ? item : current)
-        : [...contents, item];
-      await persistDraft(section, lessons, nextContents);
-      setContents(sortByPosition(nextContents));
+      await writeMaterial("save_content", item, old, snapshot.revision);
       setContentEditor(false);
       setSelectedFile(null);
-      setNotice("Mini Materi tersimpan di draft Bab. Konten resmi peserta belum berubah.");
+      setNotice("Mini Materi berhasil disimpan.");
       await loadData({ preserveView: true });
     } catch (err) {
       setError(errorMessage(err));
@@ -886,13 +733,13 @@ export default function MentorContentManager({
   }
 
   async function deleteContent(item: MiniContent) {
+    const revision = workspaceRevision;
     const lesson = lessons.find((row) => row.id === item.lesson_id);
     const section = lesson ? sections.find((row) => row.id === lesson.section_id) : null;
-    const draft = section ? draftMap.get(section.id) : null;
-    if (!section || draft?.status === "pending" || draft?.status === "approved" || draft?.is_deleted || (!draft && Boolean(officialSnapshots[section.id]))) return;
+    if (!section) return;
     const confirmed = await confirmDialog({
       title: "Hapus Mini Materi?",
-      message: `Hapus Mini Materi \"${item.title}\" dari draft Bab?`,
+      message: `Hapus Mini Materi \"${item.title}\" dari kurikulum resmi?`,
       confirmLabel: "Ya, hapus Mini Materi",
       variant: "danger",
     });
@@ -900,10 +747,8 @@ export default function MentorContentManager({
     setSaving(true);
     setError("");
     try {
-      const nextContents = contents.filter((current) => current.id !== item.id);
-      await persistDraft(section, lessons, nextContents);
-      setContents(nextContents);
-      setNotice("Mini Materi dihapus dari draft Bab.");
+      await writeMaterial("delete_content", { id: item.id }, item, revision);
+      setNotice("Mini Materi berhasil dihapus.");
       await loadData({ preserveView: true });
     } catch (err) {
       setError(errorMessage(err));
@@ -914,29 +759,14 @@ export default function MentorContentManager({
 
   async function moveSection(section: Section, direction: -1 | 1) {
     const ordered = sortByPosition(sections);
-    const index = ordered.findIndex((item) => item.id === section.id);
-    const other = ordered[index + direction];
+    const other = ordered[ordered.findIndex((item) => item.id === section.id) + direction];
     if (!other) return;
-    const firstDraft = draftMap.get(section.id);
-    const secondDraft = draftMap.get(other.id);
-    if (
-      firstDraft?.status === "pending" || firstDraft?.status === "approved" ||
-      secondDraft?.status === "pending" || secondDraft?.status === "approved" ||
-      firstDraft?.is_deleted || secondDraft?.is_deleted ||
-      (!firstDraft && Boolean(officialSnapshots[section.id])) ||
-      (!secondDraft && Boolean(officialSnapshots[other.id]))
-    ) {
-      setError("Selesaikan pengajuan atau batalkan penandaan penghapusan sebelum mengubah urutan Bab.");
-      return;
-    }
     setSaving(true);
     setError("");
+    setNotice("");
     try {
-      const nextFirst = { ...section, position: other.position };
-      const nextSecond = { ...other, position: section.position };
-      await persistDraft(nextFirst);
-      await persistDraft(nextSecond);
-      setNotice("Urutan Bab tersimpan sebagai draft. Ajukan masing-masing Bab agar perubahan urutan diterapkan.");
+      await writeMaterial("move_section", { id: section.id, target_id: other.id, position: section.position, target_position: other.position }, null, workspaceRevision);
+      setNotice("Urutan Bab berhasil diperbarui.");
       await loadData({ preserveView: true });
     } catch (err) {
       const message = errorMessage(err);
@@ -948,43 +778,15 @@ export default function MentorContentManager({
   }
 
   async function moveLesson(lesson: Lesson, direction: -1 | 1) {
-    const section = sections.find((item) => item.id === lesson.section_id);
-    if (!section) return;
-
-    const draft = draftMap.get(section.id);
-    if (
-      draft?.status === "pending" ||
-      draft?.status === "approved" ||
-      draft?.is_deleted ||
-      (!draft && Boolean(officialSnapshots[section.id]))
-    ) {
-      setError("Bab ini sedang terkunci. Selesaikan proses pengajuan atau minta izin revisi dari Admin sebelum mengubah urutan materi.");
-      return;
-    }
-
-    const ordered = sortByPosition(lessons.filter((item) => item.section_id === section.id));
-    const index = ordered.findIndex((item) => item.id === lesson.id);
-    const targetIndex = index + direction;
-    if (index < 0 || targetIndex < 0 || targetIndex >= ordered.length) return;
-
-    const reordered = [...ordered];
-    const [movedLesson] = reordered.splice(index, 1);
-    if (!movedLesson) return;
-    reordered.splice(targetIndex, 0, movedLesson);
-    const positions = new Map<string, number>(reordered.map((item, position) => [item.id, position] as const));
-    const nextLessons = lessons.map((item) =>
-      item.section_id === section.id
-        ? { ...item, position: positions.get(item.id) ?? item.position }
-        : item,
-    );
-
+    const ordered = sortByPosition(lessons.filter((item) => item.section_id === lesson.section_id));
+    const other = ordered[ordered.findIndex((item) => item.id === lesson.id) + direction];
+    if (!other) return;
     setSaving(true);
     setError("");
     setNotice("");
     try {
-      await persistDraft(section, nextLessons, contents);
-      setLessons(sortByPosition(nextLessons));
-      setNotice("Urutan Materi Inti tersimpan sebagai draft Bab. Ajukan Bab agar perubahan diterapkan.");
+      await writeMaterial("move_lesson", { id: lesson.id, target_id: other.id, position: lesson.position, target_position: other.position }, null, workspaceRevision);
+      setNotice("Urutan Materi Inti berhasil diperbarui.");
       await loadData({ preserveView: true });
     } catch (err) {
       const message = errorMessage(err);
@@ -995,39 +797,21 @@ export default function MentorContentManager({
     }
   }
 
-  async function submitChapter(section: Section) {
-    const draft = draftMap.get(section.id);
-    if (!draft) {
-      setError("Simpan perubahan Bab terlebih dahulu sebelum mengajukan.");
-      return;
-    }
-    if (draft.status === "pending" || draft.status === "approved") return;
-    if (!draft.is_deleted && draft.payload.lessons.length < 1) {
-      setError("Tambahkan minimal satu Materi Inti sebelum mengajukan Bab.");
-      return;
-    }
-    const confirmText = draft.is_deleted
-      ? `Ajukan penghapusan Bab \"${section.title}\" kepada Admin?`
-      : `Ajukan seluruh Bab \"${section.title}\" beserta ${draft.payload.lessons.length} Materi Inti dan seluruh Mini Materinya kepada Admin?`;
+  async function restoreLegacyDraft(draft: LegacyChapterDraft) {
+    const revision = workspaceRevision;
     const confirmed = await confirmDialog({
-      title: draft.is_deleted ? "Ajukan penghapusan Bab?" : "Ajukan Bab ke Admin?",
-      message: confirmText,
-      confirmLabel: draft.is_deleted ? "Ajukan penghapusan" : "Ajukan Bab",
+      title: "Pulihkan draft lama?",
+      message: `Buat salinan Bab "${draft.title}" sebagai Bab baru. Semua materi salinan berstatus Draft dan tidak menggantikan materi resmi yang sudah ada.`,
+      confirmLabel: "Pulihkan sebagai draft",
       variant: "primary",
     });
     if (!confirmed) return;
-
     setSaving(true);
     setError("");
     setNotice("");
     try {
-      const { error: submitError } = await supabase.rpc("submit_mentor_chapter_draft", {
-        p_course_id: courseId,
-        p_section_id: section.id,
-        p_mentor_note: null,
-      });
-      if (submitError) throw submitError;
-      setNotice(`Bab \"${section.title}\" berhasil diajukan secara utuh. Semua isinya sekarang menunggu pemeriksaan Admin.`);
+      await writeMaterial("restore_legacy", { id: draft.id }, null, revision);
+      setNotice("Draft lama dipulihkan sebagai Bab baru. Periksa dan publikasikan materi jika sudah siap.");
       await loadData({ preserveView: true });
     } catch (err) {
       setError(errorMessage(err));
@@ -1043,46 +827,32 @@ export default function MentorContentManager({
     published: lessons.filter((item) => item.status === "published").length,
   };
 
-  const activeHistory = submissions.filter((item) => item.status === "pending" || item.status === "revision_requested").slice(0, 4);
-
   return (
     <div className="space-y-6">
       <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#4C1D95] via-[#6D28D9] to-[#8B5CF6] p-5 text-white shadow-[0_14px_34px_rgba(76,29,149,0.12)] sm:p-7">
         <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
             <p className="text-[9px] font-extrabold uppercase tracking-[0.2em] text-violet-100">Curriculum studio</p>
-            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Bangun Bab secara lengkap</h2>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Kelola Bab & Materi</h2>
             <p className="mt-2 max-w-2xl text-xs leading-6 text-violet-50/90">
-              Buat Bab, susun semua Materi Inti, dan lengkapi Mini Materi terlebih dahulu. Draft tersimpan tanpa menunggu Admin. Ajukan satu Bab sekaligus saat sudah siap diperiksa.
+              Buat dan edit Bab, Materi Inti, serta Mini Materi di kelas yang ditugaskan. Pilih Draft atau Dipublikasikan sesuai kesiapan materi.
             </p>
           </div>
-          <Link href="/mentor/publikasi" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-[10px] font-bold text-white hover:bg-white/20">
-            <ClipboardCheck size={14} /> Status pengajuan
-          </Link>
         </div>
       </section>
 
       {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</div>}
       {notice && <div role="status" className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700"><CheckCircle2 size={15} className="mt-0.5 shrink-0" />{notice}</div>}
 
-      {activeHistory.length > 0 && (
-        <section className="rounded-[20px] border border-violet-100 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h3 className="text-xs font-extrabold text-slate-900">Status pengajuan Bab</h3>
-              <p className="mt-1 text-[10px] text-slate-500">Pengajuan dilakukan per Bab, bukan per Materi Inti atau Mini Materi.</p>
-            </div>
-            <Link href="/mentor/publikasi" className="shrink-0 text-[10px] font-bold text-violet-700 hover:underline">Lihat semua</Link>
-          </div>
+      {legacyDrafts.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <h3 className="text-sm font-semibold text-slate-900">Draft dari sistem lama</h3>
+          <p className="mt-1 text-xs text-slate-500">Pulihkan sebagai salinan Bab baru tanpa mengubah atau menerbitkan materi resmi yang sudah ada.</p>
           <div className="mt-3 space-y-2">
-            {activeHistory.map((item) => (
-              <div key={item.id} className="flex flex-col gap-1 rounded-xl bg-slate-50 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="truncate text-[10px] font-bold text-slate-800">{item.title}</p>
-                  <p className="text-[9px] text-slate-500">Satu Bab · Diajukan {new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.submitted_at))}</p>
-                  {item.admin_note && item.status === "revision_requested" && <p className="mt-1 text-[9px] text-rose-700">Catatan Admin: {item.admin_note}</p>}
-                </div>
-                <span className={`w-fit shrink-0 rounded-full px-2.5 py-1 text-[9px] font-bold ${item.status === "pending" ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-700"}`}>{item.status === "pending" ? "Menunggu Admin" : "Perlu revisi"}</span>
+            {legacyDrafts.map((draft) => (
+              <div key={draft.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3">
+                <span className="text-xs font-medium text-slate-800">{draft.title}</span>
+                <button type="button" disabled={saving || loading || refreshing} onClick={() => void restoreLegacyDraft(draft)} className="rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs font-semibold text-violet-700 disabled:opacity-50">Pulihkan draft</button>
               </div>
             ))}
           </div>
@@ -1093,14 +863,33 @@ export default function MentorContentManager({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0 flex-1">
             <label htmlFor="mentor-course" className={labelClass}>Pilih kelas yang ditugaskan</label>
-            <select id="mentor-course" value={courseId} onChange={(event) => setCourseId(event.target.value)} className={inputClass}>
+            <select id="mentor-course" value={courseId} disabled={saving || loading || refreshing}
+              onChange={(event) => {
+                ++loadRequest.current;
+                revisionRef.current = ""; setWorkspaceRevision(""); activeEnrollmentsRef.current = 0;
+                setLoading(true);
+                setSections([]);
+                setLessons([]);
+                setContents([]);
+                setLegacyDrafts([]);
+                setNotice("");
+                setError("");
+                setActiveLessonId("");
+                setActiveSectionId("");
+                setSectionEditor(false);
+                setLessonEditor(false);
+                setContentEditor(false);
+                setPreviewPayload(null);
+                setOpenSectionMenuId(null);
+                setCourseId(event.target.value);
+              }} className={inputClass}>
               {courses.length === 0 && <option value="">Belum ada kelas ditugaskan</option>}
               {courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
             </select>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => void loadData({ preserveView: true })} disabled={loading || refreshing || saving} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-[10px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading || refreshing ? "animate-spin" : ""} /> Perbarui</button>
-            <button type="button" onClick={() => openSection()} disabled={!courseId || saving} className="inline-flex h-10 items-center gap-2 rounded-xl bg-violet-700 px-4 text-[10px] font-bold text-white hover:bg-violet-800 disabled:opacity-50"><Plus size={14} /> Tambah Bab</button>
+            <button type="button" onClick={() => openSection()} disabled={!courseId || saving || loading || refreshing} className="inline-flex h-10 items-center gap-2 rounded-xl bg-violet-700 px-4 text-[10px] font-bold text-white hover:bg-violet-800 disabled:opacity-50"><Plus size={14} /> Tambah Bab</button>
           </div>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -1139,17 +928,9 @@ export default function MentorContentManager({
 
           {sortByPosition(sections).map((section, sectionIndex) => {
             const sectionLessons = sortByPosition(lessons.filter((lesson) => lesson.section_id === section.id));
-            const draft = draftMap.get(section.id);
-            const pendingReview = draft?.status === "pending";
-            const approved = draft?.status === "approved";
-            const officialWithoutDraft = !draft && Boolean(officialSnapshots[section.id]);
-            const locked = pendingReview || approved || officialWithoutDraft;
-            const markedDelete = Boolean(draft?.is_deleted);
-            const statusLabel = pendingReview ? "Menunggu Admin" : approved ? "Disetujui · Terkunci" : officialWithoutDraft ? "Materi resmi · Terkunci" : draft?.status === "revision_requested" ? "Izin revisi dari Admin" : draft ? "Draft tersimpan" : "Materi resmi";
-            const statusClass = pendingReview ? "bg-amber-50 text-amber-700" : approved || officialWithoutDraft ? "bg-emerald-50 text-emerald-700" : draft?.status === "revision_requested" ? "bg-rose-50 text-rose-700" : draft ? "bg-violet-50 text-violet-700" : "bg-emerald-50 text-emerald-700";
             return (
-              <section key={section.id} className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${markedDelete ? "border-rose-200" : "border-[#EEEAF7]"}`}>
-                <div className="border-b border-slate-100 bg-white p-4 sm:p-5">
+              <section key={section.id} className="rounded-2xl border border-[#EEEAF7] bg-white shadow-sm">
+                <div className="rounded-t-2xl border-b border-slate-100 bg-white p-4 sm:p-5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="flex min-w-0 items-start gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
@@ -1158,13 +939,10 @@ export default function MentorContentManager({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-violet-700">Bab {sectionIndex + 1}</p>
-                          <span className={`rounded-full px-2.5 py-1 text-[9px] font-medium ${statusClass}`}>{statusLabel}</span>
-                          {markedDelete && <span className="rounded-full bg-rose-50 px-2.5 py-1 text-[9px] font-medium text-rose-700">Ditandai untuk dihapus</span>}
                         </div>
                         <h3 className="mt-1 text-base font-semibold leading-snug text-slate-900">{section.title}</h3>
                         {section.description && <p className="mt-1.5 max-w-[78ch] text-xs leading-6 text-slate-500">{section.description}</p>}
                         <p className="mt-1.5 text-[9px] font-medium text-slate-400">{sectionLessons.length} Materi Inti · {contents.filter((item) => sectionLessons.some((lesson) => lesson.id === item.lesson_id)).length} Mini Materi</p>
-                        {draft?.admin_note && draft.status === "revision_requested" && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700">Catatan Admin: {draft.admin_note}</p>}
                       </div>
                     </div>
 
@@ -1174,7 +952,7 @@ export default function MentorContentManager({
                         title="Pindah Bab ke atas"
                         aria-label="Pindah Bab ke atas"
                         onClick={() => void moveSection(section, -1)}
-                        disabled={sectionIndex === 0 || saving || locked || markedDelete}
+                        disabled={sectionIndex === 0 || saving || refreshing}
                         className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-30"
                       >
                         <ArrowUp size={15} />
@@ -1184,7 +962,7 @@ export default function MentorContentManager({
                         title="Pindah Bab ke bawah"
                         aria-label="Pindah Bab ke bawah"
                         onClick={() => void moveSection(section, 1)}
-                        disabled={sectionIndex === sections.length - 1 || saving || locked || markedDelete}
+                        disabled={sectionIndex === sections.length - 1 || saving || refreshing}
                         className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-30"
                       >
                         <ArrowDown size={15} />
@@ -1192,25 +970,13 @@ export default function MentorContentManager({
                       <button
                         type="button"
                         onClick={() => openLesson(section.id)}
-                        disabled={locked || markedDelete || saving}
+                        disabled={saving || refreshing}
                         aria-label="Tambah Materi Inti"
                         title="Tambah Materi Inti"
                         className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#260047] text-white transition hover:bg-[#09483F] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Plus size={17} />
                       </button>
-                      {draft && !locked && draft.status !== "approved" && (
-                        <button
-                          type="button"
-                          onClick={() => void submitChapter(section)}
-                          disabled={saving}
-                          aria-label={markedDelete ? "Ajukan penghapusan Bab ke Admin" : "Ajukan Bab ke Admin"}
-                          title={markedDelete ? "Ajukan penghapusan ke Admin" : "Ajukan Bab ke Admin"}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#09483F] text-white transition hover:bg-[#073B35] disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {saving ? <RefreshCw size={15} className="animate-spin" /> : <Send size={15} />}
-                        </button>
-                      )}
                       <div ref={openSectionMenuId === section.id ? sectionActionsRef : null} className="relative">
                         <button
                           type="button"
@@ -1238,7 +1004,7 @@ export default function MentorContentManager({
                                 setOpenSectionMenuId(null);
                                 void openParticipantPreview(section);
                               }}
-                              disabled={markedDelete || previewLoading}
+                              disabled={previewLoading || saving || refreshing}
                               className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               <Eye size={15} className="text-slate-500" />
@@ -1251,7 +1017,7 @@ export default function MentorContentManager({
                                 setOpenSectionMenuId(null);
                                 openSection(section);
                               }}
-                              disabled={locked || markedDelete || saving}
+                              disabled={saving || refreshing}
                               className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               <Pencil size={15} className="text-slate-500" />
@@ -1262,16 +1028,13 @@ export default function MentorContentManager({
                               role="menuitem"
                               onClick={() => {
                                 setOpenSectionMenuId(null);
-                                if (markedDelete) void undoDeleteSection(section);
-                                else void deleteSection(section);
+                                void deleteSection(section);
                               }}
-                              disabled={saving || locked}
-                              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                                markedDelete ? "text-emerald-700 hover:bg-emerald-50" : "text-rose-700 hover:bg-rose-50"
-                              }`}
+                              disabled={saving || refreshing}
+                              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
                             >
-                              {markedDelete ? <Undo2 size={15} /> : <Trash2 size={15} />}
-                              {markedDelete ? "Batalkan penghapusan" : "Hapus"}
+                              <Trash2 size={15} />
+                              Hapus
                             </button>
                           </div>
                         )}
@@ -1282,7 +1045,7 @@ export default function MentorContentManager({
 
                 <div className="divide-y divide-slate-100">
                   {sectionLessons.length === 0 ? (
-                    <div className="p-5 text-center text-[10px] text-slate-400">Belum ada Materi Inti pada Bab ini. Tambahkan materi sebelum mengajukan Bab.</div>
+                    <div className="p-5 text-center text-[10px] text-slate-400">Belum ada Materi Inti pada Bab ini. Tambahkan materi untuk memulai.</div>
                   ) : sectionLessons.map((lesson, lessonIndex) => {
                     const lessonContents = sortByPosition(contents.filter((item) => item.lesson_id === lesson.id));
                     return (
@@ -1293,7 +1056,7 @@ export default function MentorContentManager({
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-[9px] font-bold text-slate-400">Materi {lessonIndex + 1}</span>
-                                <span className={`rounded-full px-2 py-0.5 text-[8px] font-bold ${lesson.status === "published" ? "bg-emerald-50 text-emerald-700" : "bg-violet-50 text-violet-700"}`}>{lesson.status === "published" ? "Terbit saat ini" : "Draft Mentor"}</span>
+                                <span className={`rounded-full px-2 py-0.5 text-[8px] font-bold ${lesson.status === "published" ? "bg-emerald-50 text-emerald-700" : "bg-violet-50 text-violet-700"}`}>{lesson.status === "published" ? "Dipublikasikan" : "Draft"}</span>
                                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[8px] font-bold text-slate-600">{lessonContentKindLabel(getLessonContentKind(lesson.video_provider))}</span>
                               </div>
                               <h4 className="mt-1 flex flex-wrap items-center gap-2 text-xs font-extrabold text-slate-900">
@@ -1312,7 +1075,7 @@ export default function MentorContentManager({
                             <button
                               type="button"
                               onClick={() => void moveLesson(lesson, -1)}
-                              disabled={lessonIndex === 0 || saving || locked || markedDelete}
+                              disabled={lessonIndex === 0 || saving || refreshing}
                               aria-label={`Pindah materi ${lesson.title} ke atas`}
                               title="Pindah Materi ke atas"
                               className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-30"
@@ -1322,16 +1085,16 @@ export default function MentorContentManager({
                             <button
                               type="button"
                               onClick={() => void moveLesson(lesson, 1)}
-                              disabled={lessonIndex === sectionLessons.length - 1 || saving || locked || markedDelete}
+                              disabled={lessonIndex === sectionLessons.length - 1 || saving || refreshing}
                               aria-label={`Pindah materi ${lesson.title} ke bawah`}
                               title="Pindah Materi ke bawah"
                               className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-30"
                             >
                               <ArrowDown size={15} />
                             </button>
-                            <button type="button" onClick={() => openLesson(section.id, lesson)} disabled={locked || markedDelete || saving} aria-label={`Edit materi ${lesson.title}`} title="Edit Materi Inti" className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"><Pencil size={15} /></button>
+                            <button type="button" onClick={() => openLesson(section.id, lesson)} disabled={saving || refreshing} aria-label={`Edit materi ${lesson.title}`} title="Edit Materi Inti" className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"><Pencil size={15} /></button>
                             <button type="button" onClick={() => setActiveLessonId(activeLessonId === lesson.id ? "" : lesson.id)} aria-label={`Kelola Mini Materi untuk ${lesson.title}`} title={`Kelola Mini Materi (${lessonContents.length})`} aria-expanded={activeLessonId === lesson.id} className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${activeLessonId === lesson.id ? "border-violet-200 bg-violet-100 text-violet-800" : "border-violet-100 bg-violet-50 text-violet-800 hover:bg-violet-100"}`}><ListPlus size={16} /></button>
-                            <button type="button" onClick={() => void deleteLesson(lesson)} disabled={saving || locked || markedDelete} aria-label={`Hapus materi ${lesson.title}`} title="Hapus Materi Inti" className="flex h-9 w-9 items-center justify-center rounded-lg border border-rose-100 bg-white text-rose-600 transition hover:bg-rose-50 disabled:opacity-40"><Trash2 size={15} /></button>
+                            <button type="button" onClick={() => void deleteLesson(lesson)} disabled={saving || refreshing} aria-label={`Hapus materi ${lesson.title}`} title="Hapus Materi Inti" className="flex h-9 w-9 items-center justify-center rounded-lg border border-rose-100 bg-white text-rose-600 transition hover:bg-rose-50 disabled:opacity-40"><Trash2 size={15} /></button>
                           </div>
                         </div>
 
@@ -1342,7 +1105,7 @@ export default function MentorContentManager({
                                 <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-violet-700">Mini Materi</p>
                                 <p className="mt-1 text-[10px] text-slate-500">Konten pendukung untuk {lesson.title}.</p>
                               </div>
-                              <button type="button" onClick={() => openContent(lesson.id)} disabled={locked || markedDelete || saving} aria-label="Tambah Mini Materi" title="Tambah Mini Materi" className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-700 text-white transition hover:bg-violet-800 disabled:opacity-40"><Plus size={16} /></button>
+                              <button type="button" onClick={() => openContent(lesson.id)} disabled={saving || refreshing} aria-label="Tambah Mini Materi" title="Tambah Mini Materi" className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-700 text-white transition hover:bg-violet-800 disabled:opacity-40"><Plus size={16} /></button>
                             </div>
                             <div className="mt-3 space-y-2">
                               {lessonContents.length === 0 ? <p className="rounded-xl border border-dashed border-violet-200 p-4 text-center text-[10px] text-slate-400">Belum ada Mini Materi.</p> : lessonContents.map((item) => (
@@ -1351,12 +1114,12 @@ export default function MentorContentManager({
                                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-violet-700">{contentIcon(item.content_type)}</span>
                                     <div className="min-w-0">
                                       <p className="truncate text-[10px] font-bold text-slate-800">{item.title}</p>
-                                      <p className="mt-0.5 text-[9px] text-slate-400">{contentTypes.find((type) => type.value === item.content_type)?.label ?? item.content_type}</p>
+                                      <p className="mt-0.5 text-[9px] text-slate-400">{contentTypes.find((type) => type.value === item.content_type)?.label ?? item.content_type} · {item.status === "published" ? "Dipublikasikan" : "Draft"}</p>
                                     </div>
                                   </div>
                                   <div className="flex shrink-0 items-center gap-1.5">
-                                    <button type="button" onClick={() => openContent(lesson.id, item)} disabled={saving || locked || markedDelete} aria-label={`Edit mini materi ${item.title}`} title="Edit Mini Materi" className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"><Pencil size={14} /></button>
-                                    <button type="button" onClick={() => void deleteContent(item)} disabled={saving || locked || markedDelete} aria-label={`Hapus mini materi ${item.title}`} title="Hapus Mini Materi" className="flex h-9 w-9 items-center justify-center rounded-lg border border-rose-100 text-rose-600 transition hover:bg-rose-50 disabled:opacity-40"><Trash2 size={14} /></button>
+                                    <button type="button" onClick={() => openContent(lesson.id, item)} disabled={saving || refreshing} aria-label={`Edit mini materi ${item.title}`} title="Edit Mini Materi" className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"><Pencil size={14} /></button>
+                                    <button type="button" onClick={() => void deleteContent(item)} disabled={saving || refreshing} aria-label={`Hapus mini materi ${item.title}`} title="Hapus Mini Materi" className="flex h-9 w-9 items-center justify-center rounded-lg border border-rose-100 text-rose-600 transition hover:bg-rose-50 disabled:opacity-40"><Trash2 size={14} /></button>
                                   </div>
                                 </div>
                               ))}
@@ -1368,10 +1131,6 @@ export default function MentorContentManager({
                   })}
                 </div>
 
-                <div className="flex flex-col gap-1 border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-[9px] leading-5 text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-                  <span>{pendingReview ? "Bab sedang diperiksa Admin. Draft dikunci sementara agar isi yang diperiksa tidak berubah." : approved || officialWithoutDraft ? "Materi resmi ini terkunci untuk Mentor. Hubungi Admin jika perlu revisi atau penghapusan." : markedDelete ? "Bab ditandai untuk penghapusan. Ajukan agar Admin dapat memeriksanya." : draft?.status === "revision_requested" ? "Admin telah memberikan izin revisi untuk Bab ini. Setelah selesai, ajukan kembali kepada Admin." : "Perubahan tersimpan sebagai draft. Materi resmi peserta tidak berubah sebelum Bab disetujui."}</span>
-                  {draft?.updated_at && <span>Terakhir disimpan: {new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(draft.updated_at))}</span>}
-                </div>
               </section>
             );
           })}
@@ -1465,13 +1224,14 @@ export default function MentorContentManager({
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
           <form onSubmit={saveSection} className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-start justify-between gap-3">
-              <div><p className="text-[9px] font-extrabold uppercase tracking-[0.18em] text-violet-700">Chapter draft</p><h3 className="mt-1 text-lg font-extrabold text-slate-900">{editingSection ? "Edit Bab" : "Tambah Bab"}</h3></div>
-              <button type="button" onClick={() => setSectionEditor(false)} className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 text-slate-500"><X size={15} /></button>
+              <div><p className="text-[9px] font-extrabold uppercase tracking-[0.18em] text-violet-700">Bab & Materi</p><h3 className="mt-1 text-lg font-extrabold text-slate-900">{editingSection ? "Edit Bab" : "Tambah Bab"}</h3></div>
+              <button type="button" onClick={() => { if (!saving) setSectionEditor(false); }} className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 text-slate-500"><X size={15} /></button>
             </div>
+            {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
             <label className={`${labelClass} mt-5`}>Nama Bab *<input required maxLength={160} value={sectionTitle} onChange={(event) => setSectionTitle(event.target.value)} className={inputClass} placeholder="Contoh: Dasar-Dasar Desain" /></label>
             <label className={`${labelClass} mt-4`}>Deskripsi Bab<textarea rows={3} maxLength={1000} value={sectionDescription} onChange={(event) => setSectionDescription(event.target.value)} className="mt-1.5 min-h-[112px] w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-normal leading-6 outline-none placeholder:text-sm placeholder:font-normal placeholder:text-slate-400 focus:border-violet-500" placeholder="Gambaran singkat isi Bab." /></label>
-            <p className="mt-4 rounded-xl bg-violet-50 p-3 text-xs font-normal leading-5 text-violet-800">Bab disimpan sebagai draft. Kamu tetap bisa menambahkan dan mengedit seluruh Materi Inti serta Mini Materi sebelum mengajukannya ke Admin.</p>
-            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setSectionEditor(false)} className="h-11 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-600">Batal</button><button disabled={saving} className="h-11 rounded-xl bg-violet-700 px-5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Menyimpan..." : "Simpan Draft Bab"}</button></div>
+            <p className="mt-4 rounded-xl bg-violet-50 p-3 text-xs font-normal leading-5 text-violet-800">Bab langsung tersimpan di kurikulum kelas. Materi di dalamnya dapat disimpan sebagai Draft atau Dipublikasikan.</p>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => { if (!saving) setSectionEditor(false); }} className="h-11 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-600">Batal</button><button disabled={saving || refreshing} className="h-11 rounded-xl bg-violet-700 px-5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Menyimpan..." : "Simpan Bab"}</button></div>
           </form>
         </div>
       )}
@@ -1518,7 +1278,7 @@ export default function MentorContentManager({
                     setError("");
                   }
                 }}
-                disabled={saving}
+                disabled={saving || refreshing}
                 aria-label="Tutup formulir materi"
                 className="rounded-xl bg-white/15 p-2 text-white hover:bg-white/25 disabled:opacity-50"
               >
@@ -1737,11 +1497,12 @@ export default function MentorContentManager({
               )}
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3.5">
-                  <p className="text-xs font-semibold text-slate-700">Status Publikasi</p>
-                  <p className="mt-1 text-sm font-bold text-violet-800">Draft Mentor</p>
-                  <p className="mt-1 text-[10px] leading-4 text-slate-500">Materi baru akan ditinjau Admin sebelum tampil untuk peserta.</p>
-                </div>
+                <label className={labelClass}>Status Publikasi
+                  <select value={lessonStatus} onChange={(event) => setLessonStatus(event.target.value as PublicationStatus)} className={inputClass}>
+                    <option value="published">Dipublikasikan</option>
+                    <option value="draft">Draft</option>
+                  </select>
+                </label>
                 <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-violet-100 bg-violet-50 px-4 py-3.5">
                   <input
                     type="checkbox"
@@ -1756,17 +1517,7 @@ export default function MentorContentManager({
                 </label>
               </div>
 
-              <div className="rounded-xl border border-violet-100 bg-violet-50 p-4">
-                <div className="flex gap-3">
-                  <AlertCircle size={20} className="shrink-0 text-violet-700" />
-                  <div>
-                    <p className="text-xs font-bold text-violet-900">Pengaturan Draft Mentor</p>
-                    <p className="mt-1 text-xs font-normal leading-5 text-violet-700">
-                      Perubahan disimpan sebagai draft Bab. Materi belum terlihat oleh peserta sampai Bab disetujui dan dipublikasikan oleh Admin.
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <p className="text-xs text-slate-500">Materi yang dipublikasikan langsung tersedia bagi peserta kelas sesuai hak akses. Draft hanya tersedia di pengelolaan materi.</p>
 
               <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
                 <button
@@ -1778,14 +1529,14 @@ export default function MentorContentManager({
                       setError("");
                     }
                   }}
-                  disabled={saving}
+                  disabled={saving || refreshing}
                   className="h-11 w-full rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || refreshing}
                   className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#6D28D9] px-5 text-sm font-semibold text-white shadow-lg shadow-violet-700/20 disabled:opacity-60 sm:w-auto"
                 >
                   {saving ? <RefreshCw size={17} className="animate-spin" /> : <CheckCircle2 size={17} />}
@@ -1802,9 +1553,10 @@ export default function MentorContentManager({
         <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm">
           <form onSubmit={saveContent} className="my-5 w-full max-w-[560px] rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-start justify-between gap-3">
-              <div><p className="text-[9px] font-extrabold uppercase tracking-[0.18em] text-violet-700">Chapter draft</p><h3 className="mt-1 text-lg font-extrabold text-slate-900">{editingContent ? "Edit Mini Materi" : "Tambah Mini Materi"}</h3></div>
-              <button type="button" onClick={() => setContentEditor(false)} className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 text-slate-500"><X size={15} /></button>
+              <div><p className="text-[9px] font-extrabold uppercase tracking-[0.18em] text-violet-700">Bab & Materi</p><h3 className="mt-1 text-lg font-extrabold text-slate-900">{editingContent ? "Edit Mini Materi" : "Tambah Mini Materi"}</h3></div>
+              <button type="button" onClick={() => { if (!saving) setContentEditor(false); }} className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 text-slate-500"><X size={15} /></button>
             </div>
+            {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
             <div className="mt-5 space-y-4">
               <label className={labelClass}>Judul Mini Materi *<input required maxLength={180} value={contentTitle} onChange={(event) => setContentTitle(event.target.value)} className={inputClass} /></label>
               <label className={labelClass}>Jenis Konten<select value={contentType} onChange={(event) => { setContentType(event.target.value as ContentType); setSelectedFile(null); }} className={inputClass}>{contentTypes.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
@@ -1817,9 +1569,14 @@ export default function MentorContentManager({
                 </div>
               )}
               {contentType === "link" && <><label className={labelClass}>URL tautan *<input required type="url" value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} className={inputClass} placeholder="https://" /></label><label className={labelClass}>Label tautan<input value={linkLabel} onChange={(event) => setLinkLabel(event.target.value)} className={inputClass} placeholder="Buka referensi" /></label></>}
-              <p className="rounded-xl bg-violet-50 p-3 text-xs font-normal leading-5 text-violet-800">Mini Materi tersimpan di draft Bab dan akan diperiksa Admin bersama seluruh isi Bab.</p>
+              <label className={labelClass}>Status Publikasi
+                <select value={contentStatus} onChange={(event) => setContentStatus(event.target.value as PublicationStatus)} className={inputClass}>
+                  <option value="published">Dipublikasikan</option>
+                  <option value="draft">Draft</option>
+                </select>
+              </label>
             </div>
-            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setContentEditor(false)} className="h-11 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-600">Batal</button><button disabled={saving} className="h-11 rounded-xl bg-violet-700 px-5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Menyimpan..." : "Simpan Mini Materi"}</button></div>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => { if (!saving) setContentEditor(false); }} className="h-11 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-600">Batal</button><button disabled={saving || refreshing} className="h-11 rounded-xl bg-violet-700 px-5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Menyimpan..." : "Simpan Mini Materi"}</button></div>
           </form>
         </div>
       )}

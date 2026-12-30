@@ -7,10 +7,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import {
   ArrowLeft,
-  Archive,
   BookOpen,
   CheckCircle2,
-  Clock3,
   Eye,
   GraduationCap,
   Image as ImageIcon,
@@ -181,26 +179,6 @@ export default function KelasManager({
     if (!coverPreview?.startsWith("blob:")) return;
     return () => URL.revokeObjectURL(coverPreview);
   }, [coverPreview]);
-
-  // ========================================
-  // STATISTICS
-  // ========================================
-
-  const stats = useMemo(
-    () => ({
-      total: courses.length,
-      published: courses.filter(
-        (course) => course.status === "published"
-      ).length,
-      draft: courses.filter(
-        (course) => course.status === "draft"
-      ).length,
-      archived: courses.filter(
-        (course) => course.status === "archived"
-      ).length,
-    }),
-    [courses]
-  );
 
   // ========================================
   // FILTER
@@ -610,49 +588,6 @@ export default function KelasManager({
     }
   }
 
-  // ========================================
-  // STATISTIC CARDS
-  // ========================================
-
-  const statItems = [
-    {
-      title: "Total Kelas",
-      value: stats.total,
-      description: "Seluruh kelas",
-      icon: BookOpen,
-      gradient: "from-[#6D28D9] to-[#8B5CF6]",
-      iconStyle: "bg-violet-100 text-violet-700",
-      accent: "bg-violet-500",
-    },
-    {
-      title: "Dipublikasikan",
-      value: stats.published,
-      description: "Kelas aktif",
-      icon: Eye,
-      gradient: "from-[#8B5CF6] to-[#A78BFA]",
-      iconStyle: "bg-violet-50 text-violet-700",
-      accent: "bg-violet-600",
-    },
-    {
-      title: "Draft",
-      value: stats.draft,
-      description: "Belum diterbitkan",
-      icon: Clock3,
-      gradient: "from-amber-500 to-orange-400",
-      iconStyle: "bg-amber-100 text-amber-700",
-      accent: "bg-amber-500",
-    },
-    {
-      title: "Diarsipkan",
-      value: stats.archived,
-      description: "Kelas tersimpan",
-      icon: Archive,
-      gradient: "from-slate-500 to-slate-400",
-      iconStyle: "bg-slate-100 text-slate-600",
-      accent: "bg-slate-500",
-    },
-  ];
-
   const previewCoverUrl = coverPreview ?? (removeCover ? "" : form.cover_image_url);
 
   // ========================================
@@ -661,64 +596,7 @@ export default function KelasManager({
 
   return (
     <div className="app-page space-y-6">
-      <section className="app-page-heading">
-        <div>
-          
-          
-          <p className="app-page-description">Kelola program pembelajaran, atur informasi kelas, dan publikasikan kelas untuk seluruh member Kiki Creator Class.</p>
-        </div>
-        <button onClick={openCreate} className="app-primary-button">
-          <Plus size={17} /> Tambah kelas baru
-        </button>
-      </section>
-
-
       <div className="space-y-6">
-
-        {/* Statistics */}
-
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-
-          {statItems.map((item) => {
-            const Icon = item.icon;
-
-            return (
-              <div
-                key={item.title}
-                className="app-stat-card group relative overflow-hidden transition duration-300 hover:-translate-y-0.5 hover:shadow-md"
-              >
-
-                <div className={`absolute left-0 top-0 h-1 w-full bg-gradient-to-r ${item.gradient}`} />
-
-                <div className="flex items-start justify-between gap-3">
-
-                  <div className="min-w-0">
-
-                    <p className="text-xs font-bold text-slate-500 sm:text-sm">
-                      {item.title}
-                    </p>
-
-                    <p className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900">
-                      {item.value}
-                    </p>
-
-                    <p className="mt-1 text-[11px] font-medium text-slate-400">
-                      {item.description}
-                    </p>
-
-                  </div>
-
-                  <div className={`rounded-2xl p-3 transition duration-300 group-hover:scale-110 ${item.iconStyle}`}>
-                    <Icon size={23} />
-                  </div>
-
-                </div>
-
-              </div>
-            );
-          })}
-
-        </section>
 
         {/* Notifications */}
 
@@ -746,7 +624,7 @@ export default function KelasManager({
 
           <div className="border-b border-[#f2eff8] bg-white p-5 sm:p-7">
 
-            <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+            <div className="flex flex-col justify-between gap-5 lg:flex-row lg:flex-wrap lg:items-center">
 
               <div>
 
@@ -770,36 +648,82 @@ export default function KelasManager({
 
               </div>
 
-              {/* Search and filter */}
+              {/* Search, filter and create action */}
+              <style>{`
+                /* Scoped to this toolbar; override the shared admin control styles. */
+                #kelas-list-toolbar .kelas-toolbar-control {
+                  box-sizing: border-box;
+                  height: 40px !important;
+                  min-height: 40px !important;
+                  font-family: inherit !important;
+                  font-size: 14px !important;
+                  line-height: 20px !important;
+                  border-radius: 8px !important;
+                  padding-block: 0 !important;
+                  margin: 0;
+                }
+                #kelas-list-toolbar input::placeholder {
+                  font-size: inherit !important;
+                  line-height: inherit;
+                }
+                #kelas-list-toolbar button.kelas-toolbar-control:hover {
+                  transform: none;
+                }
+                @media (max-width: 640px), (any-pointer: coarse) {
+                  #kelas-list-toolbar .kelas-toolbar-control {
+                    height: 44px !important;
+                    min-height: 44px !important;
+                  }
+                }
+                @media (any-pointer: coarse) {
+                  #kelas-list-toolbar .kelas-toolbar-control {
+                    font-size: 16px !important;
+                    line-height: 22px !important;
+                  }
+                }
+              `}</style>
+              <div id="kelas-list-toolbar" className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center lg:ml-auto">
 
-              <div className="flex flex-col gap-3 sm:flex-row">
-
-                <div className="group relative">
+                <div className="group relative min-w-0 w-full sm:w-56">
 
                   <Search
-                    size={18}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition group-focus-within:text-violet-600"
+                    size={17}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition group-focus-within:text-violet-600"
                   />
 
                   <input
+                    type="search"
+                    aria-label="Cari nama kelas"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Cari nama kelas..."
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-11 pr-4 text-sm font-medium text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-500/10 sm:w-64"
+                    style={{ paddingInlineStart: 42, paddingInlineEnd: 12, paddingBlock: 0, lineHeight: "normal" }}
+                    className="kelas-toolbar-control block h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10"
                   />
 
                 </div>
 
                 <select
+                  aria-label="Filter status kelas"
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
-                  className="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm font-semibold text-slate-700 outline-none transition focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-500/10"
+                  style={{ paddingBlock: 0, paddingInlineStart: 14, paddingInlineEnd: 24, lineHeight: "normal" }}
+                  className="kelas-toolbar-control block h-10 w-full min-w-0 cursor-pointer rounded-xl border border-slate-200 bg-white text-sm text-slate-700 outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 sm:w-[184px]"
                 >
                   <option value="all">Semua Status</option>
                   <option value="draft">Draft</option>
                   <option value="published">Dipublikasikan</option>
                   <option value="archived">Diarsipkan</option>
                 </select>
+
+                <button
+                  type="button"
+                  onClick={openCreate}
+                  className="kelas-toolbar-control app-primary-button w-full shrink-0 whitespace-nowrap sm:w-auto"
+                >
+                  <Plus size={17} aria-hidden="true" className="shrink-0" /> Tambah kelas baru
+                </button>
 
               </div>
 
@@ -1008,28 +932,6 @@ export default function KelasManager({
 
             )}
 
-            {/* Footer list */}
-
-            <div className="mt-7 flex flex-col justify-between gap-3 border-t border-slate-100 pt-5 text-xs text-slate-400 sm:flex-row sm:items-center">
-
-              <p>
-                Menampilkan{" "}
-                <span className="font-extrabold text-slate-700">
-                  {filteredCourses.length}
-                </span>{" "}
-                dari{" "}
-                <span className="font-extrabold text-slate-700">
-                  {courses.length}
-                </span>{" "}
-                kelas.
-              </p>
-
-              <p className="flex items-center gap-1.5">
-                <CheckCircle2 size={14} className="text-violet-600" />
-                Data tersimpan di Supabase
-              </p>
-
-            </div>
 
           </div>
 

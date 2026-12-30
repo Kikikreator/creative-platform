@@ -22,7 +22,7 @@ export async function confirmProjectFinalDelivery(projectId: string) {
   const id = String(projectId ?? "").trim();
   if (!id) return { success: false, message: "Proyek tidak valid." };
 
-  const { data, error } = await context.supabase.rpc("admin_confirm_design_final_delivery", {
+  const { data, error } = await context.supabase.rpc("design_confirm_final_delivery_v2", {
     p_project_id: id,
   });
   if (error) {

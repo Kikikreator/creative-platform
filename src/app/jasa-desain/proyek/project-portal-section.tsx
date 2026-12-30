@@ -17,6 +17,8 @@ import RevisionRequestForm from "./revision-request-form";
 import ProjectScheduleCalendar from "./project-schedule-calendar";
 import ApproveDesignButton from "./approve-design-button";
 import ApproveRevisionFeeButton from "./approve-revision-fee-button";
+import CancelRevisionButton from "./cancel-revision-button";
+import { getRevisionQuota, getRevisionInvoice, isActiveRevision, canCancelRevision, getBillingSummary, safeReferenceLinks } from "@/lib/jasa-desain/revision-billing";
 import styles from "./project-portal-section.module.css";
 
 export type PortalSection = "overview" | "payment" | "schedule" | "design" | "revision" | "files";
@@ -33,7 +35,7 @@ const invoiceStatus: Record<string, string> = {
 };
 const revisionStatus: Record<string, string> = {
   awaiting_payment_approval: "Menunggu persetujuan biaya", submitted: "Dikirim", reviewed: "Ditinjau", in_progress: "Dikerjakan",
-  completed: "Selesai", rejected: "Ditolak",
+  completed: "Selesai", rejected: "Dibatalkan/ditolak",
 };
 const pageTitles: Record<PortalSection, string> = {
   overview: "Ringkasan proyek", payment: "Pembayaran", schedule: "Jadwal & progres",
@@ -69,7 +71,7 @@ function dateTimeText(value: string | null) {
 
 function statusTone(status: string) {
   if (["paid", "completed", "scheduled", "in_progress"].includes(status)) return styles.statusSuccess;
-  if (["proof_submitted", "waiting_dp_payment", "waiting_final_payment", "waiting_final_delivery", "waiting_customer_review", "revision", "submitted", "reviewed"].includes(status)) return styles.statusPending;
+  if (["proof_submitted", "waiting_dp_payment", "waiting_final_payment", "waiting_final_delivery", "waiting_customer_review", "revision", "submitted", "reviewed", "awaiting_payment_approval"].includes(status)) return styles.statusPending;
   if (["rejected", "cancelled", "on_hold"].includes(status)) return styles.statusDanger;
   return styles.statusNeutral;
 }
@@ -96,8 +98,8 @@ function ActivityTimeline({
   designerName: string | null;
   testimonialStatus: ReturnType<typeof useProjectPortal>["testimonialStatus"];
 }) {
-  const initialInvoice = [...invoices].reverse().find((invoice) => ["dp", "full"].includes(invoice.invoice_type)) ?? null;
-  const finalInvoice = [...invoices].reverse().find((invoice) => invoice.invoice_type === "final") ?? null;
+  const initialInvoice = [...invoices].reverse().find((invoice) => invoice.status !== "void" && ["dp", "full"].includes(invoice.invoice_type)) ?? null;
+  const finalInvoice = [...invoices].reverse().find((invoice) => invoice.invoice_type === "final" && invoice.status !== "void") ?? null;
   const findEvent = (eventType: string, invoiceNumber?: string) => [...events].reverse().find((event) =>
     event.event_type === eventType && (!invoiceNumber || event.description.toLowerCase().includes(invoiceNumber.toLowerCase())),
   ) ?? null;
@@ -112,6 +114,7 @@ function ActivityTimeline({
   const revisionEvent = [...events].reverse().find((event) => event.event_type === "revision_requested") ?? null;
   const progressEvent = [...events].reverse().find((event) => event.event_type === "progress_updated") ?? null;
   const activeRevision = [...revisions].reverse().find((revision) => ["awaiting_payment_approval", "submitted", "reviewed", "in_progress"].includes(revision.status)) ?? null;
+  const activeRevisionInvoice = activeRevision ? getRevisionInvoice(activeRevision.id, invoices) : null;
   const finalHandoverStarted = ["waiting_final_delivery", "completed"].includes(project.status);
 
   const initialPaymentPaid = initialInvoice?.status === "paid";
@@ -155,7 +158,7 @@ function ActivityTimeline({
       id: "review-revision",
       title: project.status === "revision" ? "Revisi desain" : "Pemeriksaan dan persetujuan desain",
       description: project.status === "revision"
-        ? activeRevision ? `Revisi #${activeRevision.revision_number} sedang diproses oleh tim desainer.` : revisionEvent?.description ?? "Tim desainer sedang menindaklanjuti catatan revisi."
+        ? activeRevision ? activeRevision.additional_fee > 0 && activeRevisionInvoice?.status !== "paid" ? `Revisi #${activeRevision.revision_number} menunggu pembayaran terverifikasi.` : `Revisi #${activeRevision.revision_number} sedang diproses oleh tim desainer.` : revisionEvent?.description ?? "Tim desainer sedang menindaklanjuti catatan revisi."
         : activeRevision?.status === "awaiting_payment_approval"
           ? `Pengajuan revisi #${activeRevision.revision_number} menunggu persetujuan biaya dari kamu.`
         : designApproved
@@ -252,11 +255,12 @@ function ActivityTimeline({
 }
 
 function OverviewSection() {
-  const { project, invoices, events, designerName, revisions, testimonialStatus } = useProjectPortal();
+  const { project, invoices, events, designerName, revisions, testimonialStatus, billingLoadError } = useProjectPortal();
   const progress = Math.max(0, Math.min(100, Number(project.progress_percent) || 0));
   const orderedInvoices = invoices;
   const outstanding = orderedInvoices.find((invoice) => ["proof_submitted", "unpaid", "rejected"].includes(invoice.status));
   const paidAmount = Number(project.amount_paid) || 0;
+  const billing = getBillingSummary(project.total_amount, paidAmount, invoices);
 
   return <>
     <PageHeading section="overview" />
@@ -287,13 +291,14 @@ function OverviewSection() {
 
       <section className={styles.sectionPanel}>
         <div className={styles.sectionTitle}><h2>Ringkasan pembayaran</h2><Wallet size={18} /></div>
-        <div className={styles.amountLarge}>{formatIDR(project.total_amount)}</div>
+        <div className={styles.amountLarge}>{billingLoadError ? "Data belum tersedia" : formatIDR(project.total_amount)}</div>
         <div className={styles.amountRows}>
-          <div><span>{project.payment_plan === "full" ? "Pembayaran awal (penuh)" : `DP ${project.dp_percentage}%`}</span><strong>{formatIDR(project.payment_plan === "full" ? project.total_amount : project.dp_amount)}</strong></div>
+          {!billingLoadError && <><div><span>Harga paket desain</span><strong>{formatIDR(project.base_service_amount ?? billing.baseAmount)}</strong></div><div><span>Revisi tambahan</span><strong>{formatIDR(billing.revisionTotal)}</strong></div>{billing.additionalTotal>0 && <div><span>Biaya tambahan lainnya</span><strong>{formatIDR(billing.additionalTotal)}</strong></div>}</>}
+          <div><span>{project.payment_plan === "full" ? "Pembayaran awal (penuh)" : `DP ${project.dp_percentage}%`}</span><strong>{formatIDR(project.payment_plan === "full" ? (project.base_service_amount ?? billing.baseAmount) : (invoices.find(item => item.invoice_type === "dp" && item.status !== "void")?.amount ?? project.dp_amount))}</strong></div>
           <div><span>Sudah dibayar</span><strong>{formatIDR(paidAmount)}</strong></div>
           <div><span>Sisa tagihan</span><strong>{formatIDR(Math.max(Number(project.total_amount) - paidAmount, 0))}</strong></div>
         </div>
-        {outstanding ? <div className={styles.nextInvoice}><span className={`${styles.statusBadge} ${statusTone(outstanding.status)}`}>{invoiceStatus[outstanding.status] ?? outstanding.status}</span><strong>{outstanding.invoice_number}</strong><span>{formatIDR(outstanding.amount)}</span></div> : paidAmount >= Number(project.total_amount) ? <p className={styles.paidNote}><CheckCircle2 size={15} /> Seluruh tagihan proyek telah lunas.</p> : paidAmount > 0 ? <p className={styles.subtleNote}>DP telah diverifikasi. Sisa {formatIDR(Number(project.total_amount) - paidAmount)} akan ditagihkan setelah preview disetujui dan invoice pelunasan diterbitkan admin.</p> : <p className={styles.subtleNote}>Invoice pembayaran belum diterbitkan oleh admin.</p>}
+        {billingLoadError ? <p className={styles.subtleNote}>Data tagihan belum dapat dibaca. Muat ulang sebelum membayar.</p> : outstanding ? <div className={styles.nextInvoice}><span className={`${styles.statusBadge} ${statusTone(outstanding.status)}`}>{invoiceStatus[outstanding.status] ?? outstanding.status}</span><strong>{outstanding.invoice_number}</strong><span>{formatIDR(outstanding.amount)}</span></div> : paidAmount === Number(project.total_amount) ?  <p className={styles.paidNote}><CheckCircle2 size={15} /> Seluruh tagihan proyek telah lunas.</p> : paidAmount > 0 ? <p className={styles.subtleNote}>DP telah diverifikasi. Sisa {formatIDR(Number(project.total_amount) - paidAmount)} akan ditagihkan setelah preview disetujui dan invoice pelunasan diterbitkan otomatis.</p> : <p className={styles.subtleNote}>Invoice pembayaran belum diterbitkan oleh admin.</p>}
         <Link href="/jasa-desain/proyek/pembayaran" className={styles.textLink}>Buka pembayaran <ArrowRight size={15} /></Link>
       </section>
     </div>
@@ -384,38 +389,26 @@ function PaymentMethodCard({ method, selected, onSelect }: { method: ProjectPort
   </div>;
 }
 
-function PaymentSectionContent() {
-  const { project, invoices, events, paymentMethods, allowFullPayment } = useProjectPortal();
+function PaymentSectionContent({ requestedInvoiceId }: { requestedInvoiceId?: string }) {
+  const { project, invoices, events, paymentMethods, allowFullPayment, billingLoadError } = useProjectPortal();
   const [planBusy, setPlanBusy] = useState(false);
   const [planMessage, setPlanMessage] = useState("");
   const [planError, setPlanError] = useState(false);
-  const orderedInvoices = invoices;
+  const orderedInvoices = invoices.filter((invoice) => invoice.status !== "void");
   const initialInvoice = [...orderedInvoices].reverse().find((invoice) => ["dp", "full"].includes(invoice.invoice_type)) ?? null;
   const finalInvoice = [...orderedInvoices].reverse().find((invoice) => invoice.invoice_type === "final") ?? null;
-  const remainingAmount = Math.max(Number(project.total_amount) - Number(project.amount_paid), 0);
-  const showBalanceSummary = Number(project.amount_paid) > 0 && remainingAmount > 0;
-  const balanceStatus = finalInvoice?.status === "proof_submitted"
-    ? "Menunggu verifikasi"
-    : finalInvoice?.status === "rejected"
-      ? "Bukti perlu dikirim ulang"
-      : finalInvoice?.status === "paid"
-        ? "Perlu pemeriksaan"
-        : finalInvoice
-          ? "Perlu dilunasi"
-          : project.status === "waiting_final_payment"
-            ? "Menunggu invoice pelunasan"
-            : "Dibayar setelah desain disetujui";
-  const balanceDescription = finalInvoice?.status === "proof_submitted"
-    ? "Bukti pelunasan sudah diterima dan sedang diperiksa admin."
-    : finalInvoice?.status === "rejected"
-      ? "Bukti pelunasan ditolak. Periksa catatan admin dan kirim ulang bukti pembayaran."
-      : finalInvoice?.status === "paid"
-        ? "Pembayaran pelunasan tercatat, tetapi sisa tagihan belum tersinkron. Hubungi admin sebelum melakukan pembayaran lagi."
-        : finalInvoice
-          ? "Selesaikan sisa tagihan melalui invoice pelunasan di bawah ini sebelum file final diserahkan."
-          : project.status === "waiting_final_payment"
-            ? "Desain telah disetujui. Invoice pelunasan sedang disiapkan dan akan muncul di halaman ini."
-            : "Sisa pembayaran akan ditagihkan setelah preview desain disetujui.";
+  const billing = getBillingSummary(project.total_amount, project.amount_paid, invoices);
+  const remainingAmount = billing.remaining;
+  const showBalanceSummary = invoices.length > 0;
+  const balanceStatus = billing.revisionDue > 0 ? "Ada tagihan revisi" : remainingAmount === 0 ? "Lunas"
+    : finalInvoice?.status === "proof_submitted" ? "Menunggu verifikasi"
+    : finalInvoice?.status === "rejected" ? "Bukti perlu dikirim ulang"
+    : finalInvoice ? "Perlu dilunasi" : project.status === "waiting_dp_payment" ? "Menunggu pembayaran awal" : "Dibayar setelah desain disetujui";
+  const balanceDescription = billing.revisionDue > 0
+    ? "Selesaikan invoice revisi terlebih dahulu agar desainer dapat melanjutkan pengerjaan. Pelunasan paket tidak mencakup biaya revisi yang telah dibayar."
+    : remainingAmount === 0 ? "Pembayaran terverifikasi sesuai ringkasan proyek."
+    : finalInvoice ? "Selesaikan invoice pelunasan sebelum file final diserahkan."
+    : project.status === "waiting_dp_payment" ? "Pilih dan selesaikan pembayaran awal." : "Sisa harga paket ditagihkan setelah preview disetujui.";
   const hasSubmittedOrVerifiedPayment = orderedInvoices.some((invoice) => ["proof_submitted", "paid"].includes(invoice.status));
   const canChoosePlan = Boolean(
     initialInvoice
@@ -462,19 +455,23 @@ function PaymentSectionContent() {
   const nextInvoice = initialInvoicePending
     ?? orderedInvoices.find((invoice) => ["unpaid", "rejected"].includes(invoice.status));
   const lastPaidInvoice = [...orderedInvoices].reverse().find((invoice) => invoice.status === "paid");
-  const activeInvoice = proofPendingInvoice
+  const requestedInvoice = orderedInvoices.find((invoice) => invoice.id === requestedInvoiceId);
+  const activeInvoice = requestedInvoice
+    ?? proofPendingInvoice
     ?? nextInvoice
     ?? lastPaidInvoice
     ?? orderedInvoices[orderedInvoices.length - 1]
     ?? null;
   // Resolve the saved payment method in the first client render. Avoid an effect
   // that changes the payment subtree immediately after hydration.
-  const [selectedMethodId, setSelectedMethodId] = useState(() => {
-    const savedMethod = activeInvoice?.payment_method
-      ? paymentMethods.find((method) => method.name === activeInvoice.payment_method)
-      : null;
-    return savedMethod?.id ?? paymentMethods[0]?.id ?? "";
-  });
+  const [paymentSelection, setPaymentSelection] = useState<{ invoiceId: string; methodId: string } | null>(null);
+  const savedMethod = paymentMethods.find((method) => method.name === activeInvoice?.payment_method);
+  const selectedMethodId = paymentSelection && paymentSelection.invoiceId === activeInvoice?.id
+    && paymentMethods.some(method => method.id === paymentSelection.methodId)
+    ? paymentSelection.methodId : savedMethod?.id ?? paymentMethods[0]?.id ?? "";
+  const setSelectedMethodId = (methodId: string) => {
+    if (activeInvoice) setPaymentSelection({ invoiceId: activeInvoice.id, methodId });
+  };
   const selectedMethod = paymentMethods.find((method) => method.id === selectedMethodId) ?? null;
 
   const paidInvoices = orderedInvoices.filter((invoice) => invoice.status === "paid");
@@ -482,20 +479,24 @@ function PaymentSectionContent() {
 
   return <>
     <PageHeading section="payment" />
-    {invoices.length === 0 ? <section className={styles.emptyPanel}><FileText size={24} /><strong>Invoice belum diterbitkan</strong><p>Tagihan akan muncul di sini setelah admin menerbitkan invoice proyek.</p></section> : <>
+    {billingLoadError ? <section className={styles.emptyPanel}><Info size={24}/><strong>Data pembayaran belum dapat diperiksa</strong><p>Muat ulang halaman sebelum melakukan transfer.</p></section> : invoices.length === 0 ? <section className={styles.emptyPanel}><FileText size={24} /><strong>Invoice belum diterbitkan</strong><p>Tagihan akan muncul di sini setelah admin menerbitkan invoice proyek.</p></section> : <>
       {showBalanceSummary && <section className={styles.balancePanel} aria-label="Ringkasan sisa pembayaran">
         <div className={styles.balancePanelTop}>
           <div><small>Sisa pembayaran proyek</small><strong>{formatIDR(remainingAmount)}</strong></div>
           <span>{balanceStatus}</span>
         </div>
         <div className={styles.balancePanelDetails}>
+          <div><small>Harga paket</small><b>{formatIDR(project.base_service_amount ?? billing.baseAmount)}</b></div>
+          <div><small>Biaya revisi tambahan</small><b>{formatIDR(billing.revisionTotal)}</b></div>
+          {billing.additionalTotal>0 && <div><small>Biaya tambahan lainnya</small><b>{formatIDR(billing.additionalTotal)}</b></div>}
           <div><small>Total proyek</small><b>{formatIDR(project.total_amount)}</b></div>
           <div><small>Sudah dibayar</small><b>{formatIDR(project.amount_paid)}</b></div>
+          {billing.revisionTotal > 0 && <><div><small>Revisi sudah dibayar</small><b>{formatIDR(billing.revisionPaid)}</b></div><div><small>Revisi belum dibayar</small><b>{formatIDR(billing.revisionDue)}</b></div></>}
         </div>
         <p>{balanceDescription}</p>
       </section>}
       {activeInvoice && <section className={styles.sectionPanel}>
-        <div className={styles.sectionTitle}><h2>{activeInvoice.invoice_type === "dp" ? "Pembayaran uang muka" : activeInvoice.invoice_type === "full" ? "Pembayaran penuh" : activeInvoice.invoice_type === "final" ? "Pelunasan proyek" : "Tagihan tambahan"}</h2><span className={`${styles.statusBadge} ${statusTone(activeInvoice.status)}`}>{invoiceStatus[activeInvoice.status] ?? activeInvoice.status}</span></div>
+        <div className={styles.sectionTitle}><h2>{activeInvoice.invoice_type === "dp" ? "Pembayaran uang muka" : activeInvoice.invoice_type === "full" ? "Pembayaran penuh" : activeInvoice.invoice_type === "final" ? "Pelunasan proyek" : activeInvoice.invoice_type === "revision" ? "Pembayaran revisi tambahan" : "Tagihan tambahan"}</h2><span className={`${styles.statusBadge} ${statusTone(activeInvoice.status)}`}>{invoiceStatus[activeInvoice.status] ?? activeInvoice.status}</span></div>
         {canChoosePlan && initialInvoice && <section className={styles.paymentPlanSection}>
           <div className={styles.subSectionHead}><h3>Pilih skema pembayaran</h3><p>Kamu dapat membayar DP terlebih dahulu atau melunasi seluruh biaya sekaligus.</p></div>
           <div className={styles.paymentPlanGrid}>
@@ -516,6 +517,7 @@ function PaymentSectionContent() {
         </section>}
         <div className={styles.invoiceSummary}>
           <div><small>Nomor invoice</small><strong>{activeInvoice.invoice_number}</strong></div>
+          {activeInvoice.invoice_type === "revision" && <div><small>Rincian</small><strong>{activeInvoice.description}</strong></div>}
           <div><small>Nominal tagihan</small><strong className={styles.invoiceAmount}>{formatIDR(activeInvoice.amount)}</strong></div>
           <div><small>Jatuh tempo</small><strong>{dateText(activeInvoice.due_date)}</strong></div>
           <Link href={`/jasa-desain/proyek/invoice/${activeInvoice.id}`} className={styles.invoiceDownload}><FileText size={15} /> Lihat invoice</Link>
@@ -532,7 +534,7 @@ function PaymentSectionContent() {
           {paymentMethods.length ? <div className={styles.methodList}>{paymentMethods.map((method) => <PaymentMethodCard key={method.id} method={method} selected={selectedMethodId === method.id} onSelect={() => setSelectedMethodId(method.id)} />)}</div> : <div className={styles.warningNotice}><Info size={16} /> Metode pembayaran belum tersedia. Jangan melakukan transfer sebelum informasi pembayaran resmi ditampilkan.</div>}
           {selectedMethod && <div className={styles.proofSection}>
             <div className={styles.subSectionHead}><h3>Konfirmasi pembayaran</h3><p>Setelah transfer, unggah bukti pembayaran untuk diperiksa admin.</p></div>
-            <PaymentProofForm invoiceId={activeInvoice.id} paymentMethodId={selectedMethod.id} />
+            <PaymentProofForm key={activeInvoice.id} invoiceId={activeInvoice.id} paymentMethodId={selectedMethod.id} />
           </div>}
         </> : null}
 
@@ -545,14 +547,14 @@ function PaymentSectionContent() {
       <section className={styles.sectionPanel}>
         <div className={styles.sectionTitle}><h2>Riwayat tagihan</h2><span>{invoices.length} invoice</span></div>
         <div className={styles.invoiceHistory}>
-          {orderedInvoices.map((invoice) => <div className={styles.invoiceHistoryRow} key={invoice.id}>
-            <div><strong>{invoice.invoice_number}</strong><small>{invoice.invoice_type === "dp" ? "DP" : invoice.invoice_type === "full" ? "PEMBAYARAN PENUH" : invoice.invoice_type.toUpperCase()} · {dateText(invoice.created_at)}</small></div>
+          {invoices.map((invoice) => <div className={styles.invoiceHistoryRow} key={invoice.id}>
+            <div><strong>{invoice.invoice_number}</strong><small>{invoice.invoice_type === "dp" ? "DP" : invoice.invoice_type === "full" ? "PEMBAYARAN PENUH" : invoice.invoice_type === "revision" ? invoice.description : invoice.invoice_type.toUpperCase()} · {dateText(invoice.created_at)}</small></div>
             <strong>{formatIDR(invoice.amount)}</strong>
             <span className={`${styles.statusBadge} ${statusTone(invoice.status)}`}>{invoiceStatus[invoice.status] ?? invoice.status}</span>
-            <Link href={`/jasa-desain/proyek/invoice/${invoice.id}`} className={styles.invoiceHistoryLink}>Lihat invoice</Link>
+            <div><Link href={`/jasa-desain/proyek/invoice/${invoice.id}`} className={styles.invoiceHistoryLink}>Lihat invoice</Link>{["unpaid", "rejected", "proof_submitted"].includes(invoice.status) && <Link href={`/jasa-desain/proyek/pembayaran?invoice=${invoice.id}`} className={styles.invoiceHistoryLink}>{invoice.status === "proof_submitted" ? " Lihat status" : " Bayar"}</Link>}</div>
           </div>)}
         </div>
-        {!hasOutstanding && paidInvoices.length === invoices.length && Number(project.amount_paid) >= Number(project.total_amount) && <p className={styles.paidNote}><CheckCircle2 size={15} /> Seluruh tagihan proyek telah lunas dan diverifikasi.</p>}
+        {!hasOutstanding && paidInvoices.length === orderedInvoices.length && Number(project.amount_paid) === Number(project.total_amount) && <p className={styles.paidNote}><CheckCircle2 size={15} /> Seluruh tagihan proyek telah lunas dan diverifikasi.</p>}
 
       </section>
     </>}
@@ -565,7 +567,7 @@ function PaymentSectionContent() {
 // context snapshot can differ for one render. Keep the server HTML and the
 // browser's first render identical; mount the data-dependent payment tree only
 // after hydration. This is deliberately scoped to the payment page.
-function PaymentSection() {
+function PaymentSection({ requestedInvoiceId }: { requestedInvoiceId?: string }) {
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
@@ -586,7 +588,7 @@ function PaymentSection() {
     );
   }
 
-  return <PaymentSectionContent />;
+  return <PaymentSectionContent requestedInvoiceId={requestedInvoiceId} />;
 }
 
 function ScheduleSection() {
@@ -606,47 +608,64 @@ function ScheduleSection() {
 }
 
 function RevisionSection() {
-  const { project, revisions } = useProjectPortal();
-  const completedRevisions = revisions.filter((item) => item.status !== "rejected").length;
-  const activeRevision = revisions.some((item) => ["awaiting_payment_approval", "submitted", "reviewed", "in_progress"].includes(item.status));
-  const canRequest = ["waiting_customer_review", "revision"].includes(project.status);
+  const { project, revisions, invoices, billingLoadError } = useProjectPortal();
+  const quota = getRevisionQuota(revisions, project.free_revision_count, project.additional_revision_fee);
+  const activeRevision = revisions.some(isActiveRevision);
+  const openRevisionInvoice = invoices.some(item => ["revision","additional"].includes(item.invoice_type) && !["paid", "void"].includes(item.status));
+  const canRequest = project.status === "waiting_customer_review" && !activeRevision && !openRevisionInvoice && !billingLoadError;
 
   return <>
     <section className={styles.sectionPanel}>
       <div className={styles.revisionSummary}>
-        <div><small>Revisi terpakai</small><strong>{completedRevisions} dari {project.free_revision_count}</strong></div>
-        <div><small>Biaya revisi tambahan</small><strong>{project.additional_revision_fee > 0 ? `${formatIDR(project.additional_revision_fee)} / revisi` : "Belum ditetapkan"}</strong></div>
+        <div><small>Revisi gratis terpakai</small><strong>{quota.freeUsed} dari {project.free_revision_count}</strong></div>
+        <div><small>Sisa revisi gratis</small><strong>{quota.freeRemaining} kali</strong></div>
+        <div><small>Revisi di luar kuota</small><strong>{quota.extraUsed} kali</strong></div>
+        <div><small>Biaya revisi tambahan</small><strong>{formatIDR(project.additional_revision_fee)} / revisi</strong></div>
       </div>
+      {billingLoadError && <p className={styles.warningNotice}><Info size={16}/> Data revisi belum dapat diperiksa. Muat ulang sebelum melanjutkan.</p>}
       {revisions.length ? <div className={styles.revisionList}>
-        {revisions.map((revision) => <article className={styles.revisionItem} key={revision.id}>
-          <div className={styles.revisionItemTop}><strong>Revisi #{revision.revision_number}</strong><span className={`${styles.statusBadge} ${statusTone(revision.status)}`}>{revisionStatus[revision.status] ?? revision.status}</span></div>
-          <p>{revision.description}</p>
-          <div className={styles.revisionMeta}><span>Diajukan {dateTimeText(revision.requested_at)}</span>{revision.additional_fee > 0 && <strong>{formatIDR(revision.additional_fee)}</strong>}</div>
-          {revision.status === "awaiting_payment_approval" && <ApproveRevisionFeeButton revisionId={revision.id} />}
-        </article>)}
+        {[...revisions].reverse().map((revision) => {
+          const invoice = getRevisionInvoice(revision.id, invoices);
+          const statusText = revision.status === "rejected" ? "Dibatalkan/ditolak"
+            : isActiveRevision(revision) && Number(revision.additional_fee) > 0 && invoice && invoice.status !== "paid"
+              ? invoiceStatus[invoice.status] ?? invoice.status
+              : isActiveRevision(revision) && invoice?.status === "paid" && revision.status !== "in_progress" ? "Lunas · siap dikerjakan"
+                : revisionStatus[revision.status] ?? revision.status;
+          return <article className={styles.revisionItem} key={revision.id}>
+            <div className={styles.revisionItemTop}><strong>Revisi #{revision.revision_number}</strong><span className={`${styles.statusBadge} ${statusTone(invoice?.status ?? revision.status)}`}>{statusText}</span></div>
+            <p>{revision.description}</p>
+            <div className={styles.revisionReferences}>{safeReferenceLinks(revision.attachment_paths).map((url, index) => <a key={url+index} href={url} target="_blank" rel="noopener noreferrer">Referensi {index+1}</a>)}</div>
+            <div className={styles.revisionMeta}><span>Diajukan {dateTimeText(revision.requested_at)}</span>{revision.additional_fee > 0 && <strong>{formatIDR(revision.additional_fee)}</strong>}</div>
+            {!billingLoadError && revision.status !== "rejected" && <div className={styles.revisionActions}>
+              {revision.status === "awaiting_payment_approval" && <ApproveRevisionFeeButton revisionId={revision.id} fee={Number(revision.additional_fee)} />}
+              {invoice && ["unpaid", "rejected", "proof_submitted"].includes(invoice.status) && <Link href={`/jasa-desain/proyek/pembayaran?invoice=${invoice.id}`} className={styles.textLink}>{invoice.status === "proof_submitted" ? "Lihat status pembayaran" : "Bayar revisi"} <ArrowRight size={15}/></Link>}
+              {canCancelRevision(revision, invoice) && <CancelRevisionButton revisionId={revision.id}/>}
+            </div>}
+          </article>;
+        })}
       </div> : <p className={styles.emptyText}>Belum ada pengajuan revisi.</p>}
     </section>
 
-    {canRequest && !activeRevision && <section className={styles.sectionPanel}><div className={styles.sectionTitle}><h2>Ajukan revisi</h2></div><RevisionRequestForm /></section>}
-    {activeRevision && <p className={styles.infoNotice}><Info size={16} /> Pengajuan revisi sebelumnya masih diproses. Formulir berikutnya akan tersedia setelah preview terbaru dibagikan.</p>}
-    {project.status === "waiting_customer_review" && <section className={styles.approvalCard}>
+    {canRequest && <section className={styles.sectionPanel}><div className={styles.sectionTitle}><h2>Ajukan revisi</h2></div><RevisionRequestForm nextFee={quota.nextFee}/></section>}
+    {(activeRevision || openRevisionInvoice) && <p className={styles.infoNotice}><Info size={16} /> {revisions.some(item => item.status === "awaiting_payment_approval") ? "Setujui biaya atau batalkan pengajuan revisi untuk melanjutkan." : openRevisionInvoice ? "Selesaikan pembayaran revisi agar pengerjaan dapat dimulai." : "Revisi sedang diproses. Form berikutnya tersedia setelah preview terbaru dibagikan."}</p>}
+    {canRequest && <section className={styles.approvalCard}>
       <div><h2>Persetujuan desain</h2><p>Jika preview sudah sesuai, setujui desain agar proses berikutnya dapat dilanjutkan.</p></div>
       <ApproveDesignButton />
     </section>}
-    {!canRequest && project.status !== "waiting_customer_review" && <p className={styles.infoNotice}><Info size={16} /> Formulir revisi akan tersedia setelah tim desain membagikan preview untuk diperiksa.</p>}
+    {!canRequest && !activeRevision && !openRevisionInvoice && !billingLoadError && <p className={styles.infoNotice}><Info size={16} /> Formulir revisi akan tersedia setelah tim desain membagikan preview untuk diperiksa.</p>}
   </>;
 }
 
 function FilesSection() {
   const { files, project } = useProjectPortal();
-  const previews = files.filter((file) => file.fileCategory === "preview");
+  const previews = files.filter((file) => file.fileCategory === "preview").slice().sort((a,b) => b.createdAt.localeCompare(a.createdAt));
 
   return <>
     <section className={styles.sectionPanel}>
       <div className={styles.sectionTitle}><h2>Preview desain</h2><span>{previews.length} file</span></div>
-      {previews.length ? <div className={styles.fileList}>{previews.map((file) => <article className={styles.fileRow} key={file.id}>
+      {previews.length ? <div className={styles.fileList}>{previews.map((file, index) => <article className={styles.fileRow} key={file.id}>
         <span className={styles.fileIcon}><FileText size={18} /></span>
-        <div><strong>{file.fileName}</strong><small>{(file.fileSize / (1024 * 1024)).toFixed(2)} MB · {dateTimeText(file.createdAt)}</small></div>
+        <div><strong>{file.fileName}{index === 0 ? " · Terbaru" : ""}</strong><small>{(file.fileSize / (1024 * 1024)).toFixed(2)} MB · {dateTimeText(file.createdAt)}</small></div>
         {file.url ? <a href={file.url} target="_blank" rel="noreferrer"><Download size={14} /> Buka file</a> : <span className={styles.fileUnavailable}>File tidak tersedia</span>}
       </article>)}</div> : <p className={styles.emptyText}>Belum ada preview desain yang dibagikan.</p>}
     </section>
@@ -669,6 +688,7 @@ function FilesSection() {
 
 function DesignWorkspaceSection({ initialTab }: { initialTab: "files" | "revision" }) {
   const [activeTab, setActiveTab] = useState<"files" | "revision">(initialTab);
+  useEffect(() => setActiveTab(initialTab), [initialTab]);
   const { files, revisions } = useProjectPortal();
 
   return <>
@@ -714,14 +734,14 @@ function DesignWorkspaceSection({ initialTab }: { initialTab: "files" | "revisio
   </>;
 }
 
-export default function ProjectPortalSection({ section, initialTab = "files" }: { section: PortalSection; initialTab?: "files" | "revision" }) {
+export default function ProjectPortalSection({ section, initialTab = "files", requestedInvoiceId }: { section: PortalSection; initialTab?: "files" | "revision"; requestedInvoiceId?: string }) {
   // The portal context is provided by the server layout as serialized props.
   // Render the same data-driven tree on the server and on the browser's first
   // render. Do not gate the entire page behind useEffect/isHydrated: that gate
   // caused the server to emit a loading <section> while the browser sometimes
   // rendered the real PageHeading/content during route hydration.
   switch (section) {
-    case "payment": return <PaymentSection />;
+    case "payment": return <PaymentSection requestedInvoiceId={requestedInvoiceId} />;
     case "schedule": return <ScheduleSection />;
     case "design": return <DesignWorkspaceSection initialTab={initialTab} />;
     case "revision": return <RevisionSection />;

@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { CalendarDays, FileText, FolderOpen, House, LogOut, MessageSquare, Wallet } from "lucide-react";
 import type { ProjectPortalData } from "@/lib/jasa-desain/project-portal-data";
 import styles from "./project-portal-shell.module.css";
@@ -25,6 +25,16 @@ const navigation = [
 
 export default function ProjectPortalShell({ data, children }: { data: ProjectPortalData; children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const pendingUpdate = data.invoices.some(item => item.status === "proof_submitted")
+    || ["revision","scheduled","in_progress","waiting_final_delivery"].includes(data.project.status);
+  useEffect(() => {
+    if (!pendingUpdate) return;
+    const refresh = () => { if (document.visibilityState === "visible") router.refresh(); };
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener("focus",refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus",refresh); };
+  }, [pendingUpdate,router]);
   const [loggingOut, setLoggingOut] = useState(false);
 
   async function logout() {
@@ -43,7 +53,7 @@ export default function ProjectPortalShell({ data, children }: { data: ProjectPo
       : pathname === href || pathname.startsWith(`${href}/`);
   }
 
-  const previewNeedsReview = data.project.status === "waiting_customer_review" ? 1 : 0;
+  const previewNeedsReview = data.project.status === "waiting_customer_review" || data.revisions.some(revision => revision.status === "awaiting_payment_approval") ? 1 : 0;
   const hasFinalInvoice = data.invoices.some((invoice) => invoice.invoice_type === "final" && invoice.status !== "void");
   const paymentNeedsAction = data.invoices.filter((invoice) => ["unpaid", "rejected"].includes(invoice.status)).length
     + (data.project.status === "waiting_final_payment" && !hasFinalInvoice ? 1 : 0);

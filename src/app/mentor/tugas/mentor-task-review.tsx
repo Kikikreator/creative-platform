@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
+import AdminTaskTabs from "@/components/admin/admin-task-tabs";
 
 export type MentorReviewItem = {
   id: string;
@@ -378,21 +379,26 @@ export default function MentorTaskReview({
 
   const selectedAnswerUrl = safeExternalUrl(selectedItem?.answer_url ?? null);
   const selectedReferenceUrl = safeExternalUrl(selectedItem?.reference_url ?? null);
+  const isAdminWorkspace = workspaceLabel === "Admin";
 
   return (
     <div className="app-page space-y-6">
       <div className="space-y-6">
-        <section className="app-page-heading">
-          <div>
-            
-            
-            <p className="app-page-description">{workspaceLabel === "Admin" ? "Periksa pengumpulan peserta dari seluruh kelas, berikan nilai, atau kirim catatan revisi." : "Periksa karya peserta dari kelas yang ditugaskan, berikan nilai, atau kirim catatan revisi secara langsung."}</p>
-          </div>
-          <div className="rounded-2xl bg-white px-4 py-3 shadow-[0_8px_22px_rgba(38,27,72,.055)]">
-            <p className="text-[9px] font-bold uppercase tracking-wider text-violet-600">Masuk sebagai {workspaceLabel}</p>
-            <p className="mt-1 text-xs font-extrabold text-slate-800">{mentorName}</p>
-          </div>
-        </section>
+        {isAdminWorkspace ? (
+          <AdminTaskTabs active="review" />
+        ) : (
+          <section className="app-page-heading">
+            <div>
+
+
+              <p className="app-page-description">Periksa karya peserta dari kelas yang ditugaskan, berikan nilai, atau kirim catatan revisi secara langsung.</p>
+            </div>
+            <div className="rounded-2xl bg-white px-4 py-3 shadow-[0_8px_22px_rgba(38,27,72,.055)]">
+              <p className="text-[9px] font-bold uppercase tracking-wider text-violet-600">Masuk sebagai {workspaceLabel}</p>
+              <p className="mt-1 text-xs font-extrabold text-slate-800">{mentorName}</p>
+            </div>
+          </section>
+        )}
 
         {error && (
           <div className="mt-5 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
@@ -423,47 +429,185 @@ export default function MentorTaskReview({
             </p>
           </section>
         ) : (
-          <section className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-100 p-4 sm:p-5">
-              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <div>
+          <section
+            id={isAdminWorkspace ? "admin-task-review-panel" : undefined}
+            className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm"
+          >
+            {isAdminWorkspace ? (
+              <div id="admin-task-review-header" className="border-b border-slate-100 p-4 sm:p-5">
+                <style>{`
+                  #admin-task-review-panel {
+                    container-type: inline-size;
+                    container-name: admin-task-review;
+                  }
+                  #admin-task-review-header {
+                    display: flex !important;
+                    flex-flow: row wrap !important;
+                    align-items: center !important;
+                    justify-content: space-between;
+                    gap: 16px;
+                  }
+                  #admin-task-review-header .review-header-title {
+                    flex: 1 0 280px;
+                    min-width: 0;
+                  }
+                  #admin-task-review-toolbar {
+                    display: grid !important;
+                    grid-template-columns: minmax(0, 1fr) minmax(0, 220px);
+                    align-items: center !important;
+                    gap: 12px;
+                    flex: 0 1 570px;
+                    width: 100%;
+                    min-width: 0;
+                    max-width: 100%;
+                    margin-left: auto;
+                  }
+                  #admin-task-review-toolbar .review-search-field {
+                    position: relative;
+                    min-width: 0;
+                    width: 100%;
+                  }
+                  #admin-task-review-toolbar .review-search-icon {
+                    position: absolute;
+                    left: 14px;
+                    top: 50%;
+                    transform: translateY(-50%);
+                    z-index: 1;
+                    pointer-events: none;
+                    color: #9A929F;
+                  }
+                  #admin-task-review-toolbar .review-toolbar-control {
+                    display: block !important;
+                    box-sizing: border-box;
+                    width: 100% !important;
+                    min-width: 0 !important;
+                    height: 40px !important;
+                    min-height: 40px !important;
+                    max-height: 40px !important;
+                    border-radius: 8px !important;
+                    border: 1px solid #E9E4EB !important;
+                    background-color: #fff !important;
+                    color: #1B1730 !important;
+                    font-family: inherit !important;
+                    font-size: 14px !important;
+                    font-weight: 400 !important;
+                    line-height: 20px !important;
+                    padding-block: 0 !important;
+                    margin: 0;
+                  }
+                  #admin-task-review-toolbar input.review-toolbar-control {
+                    padding-left: 42px !important;
+                    padding-right: 12px !important;
+                  }
+                  #admin-task-review-toolbar input::placeholder {
+                    font-size: inherit !important;
+                    line-height: inherit;
+                  }
+                  #admin-task-review-toolbar select.review-toolbar-control {
+                    appearance: auto !important;
+                    padding-left: 14px !important;
+                    padding-right: 12px !important;
+                    cursor: pointer;
+                  }
+                  @container admin-task-review (max-width: 520px) {
+                    #admin-task-review-header .review-header-title {
+                      flex-basis: 100%;
+                    }
+                    #admin-task-review-toolbar {
+                      grid-template-columns: minmax(0, 1fr);
+                      flex-basis: 100%;
+                    }
+                  }
+                  @media (max-width: 640px), (any-pointer: coarse) {
+                    #admin-task-review-toolbar .review-toolbar-control {
+                      height: 44px !important;
+                      min-height: 44px !important;
+                      max-height: 44px !important;
+                    }
+                  }
+                  @media (any-pointer: coarse) {
+                    #admin-task-review-toolbar .review-toolbar-control {
+                      font-size: 16px !important;
+                      line-height: 22px !important;
+                    }
+                  }
+                `}</style>
+                <div className="review-header-title">
                   <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-violet-700">Kotak masuk</p>
                   <h2 className="mt-1 text-base font-extrabold text-slate-900">Pengumpulan tugas peserta</h2>
                   <p className="mt-1 text-[10px] text-slate-500">
                     {pendingCount} menunggu pemeriksaan · {revisionCount} menunggu revisi · {reviewedCount} selesai dinilai
                   </p>
                 </div>
-                <span className="w-fit rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600">{filteredItems.length} pengumpulan</span>
-              </div>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-                <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 focus-within:border-violet-400 focus-within:bg-white">
-                  <Search size={15} className="text-slate-400" />
-                  <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Cari peserta, tugas, atau kelas..."
-                    className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
-                  />
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {filterOptions.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => setFilter(option.value)}
-                      className={`rounded-full px-3 py-2 text-[10px] font-bold transition ${
-                        filter === option.value
-                          ? "bg-[#6D28D9] text-white"
-                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                      }`}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
+                <div id="admin-task-review-toolbar">
+                  <div className="review-search-field">
+                    <Search size={17} aria-hidden="true" className="review-search-icon" />
+                    <input
+                      type="search"
+                      aria-label="Cari peserta, tugas, atau kelas"
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder="Cari peserta, tugas, atau kelas..."
+                      className="review-toolbar-control outline-none"
+                    />
+                  </div>
+                  <select
+                    aria-label="Filter status pengumpulan"
+                    value={filter}
+                    onChange={(event) => setFilter(event.target.value as ReviewFilter)}
+                    className="review-toolbar-control outline-none"
+                  >
+                    {filterOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.value === "all" ? "Semua Status" : option.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="border-b border-slate-100 p-4 sm:p-5">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-violet-700">Kotak masuk</p>
+                    <h2 className="mt-1 text-base font-extrabold text-slate-900">Pengumpulan tugas peserta</h2>
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      {pendingCount} menunggu pemeriksaan · {revisionCount} menunggu revisi · {reviewedCount} selesai dinilai
+                    </p>
+                  </div>
+                  <span className="w-fit rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600">{filteredItems.length} pengumpulan</span>
+                </div>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 focus-within:border-violet-400 focus-within:bg-white">
+                    <Search size={15} className="text-slate-400" />
+                    <input
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder="Cari peserta, tugas, atau kelas..."
+                      className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {filterOptions.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setFilter(option.value)}
+                        className={`rounded-full px-3 py-2 text-[10px] font-bold transition ${
+                          filter === option.value
+                            ? "bg-[#6D28D9] text-white"
+                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="divide-y divide-slate-100">
               {filteredItems.length === 0 ? (

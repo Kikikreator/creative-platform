@@ -12,6 +12,7 @@ import {
   MessageSquareText,
   X,
 } from "lucide-react";
+import { safeReferenceLinks } from "@/lib/jasa-desain/revision-billing";
 import styles from "./design-workspace.module.css";
 
 type DesignFile = {
@@ -32,6 +33,8 @@ type Revision = {
   additional_fee: number;
   status: string;
   requested_at: string;
+  payment_status?: string | null;
+  attachment_paths?: string[] | null;
 };
 
 type Project = {
@@ -67,7 +70,7 @@ const revisionLabels: Record<string, string> = {
   awaiting_payment_approval: "Menunggu persetujuan biaya",
   in_progress: "Sedang dikerjakan",
   completed: "Selesai",
-  rejected: "Ditolak",
+  rejected: "Dibatalkan/ditolak",
 };
 
 function dateLabel(value: string) {
@@ -241,6 +244,8 @@ export default function DesignWorkspace({
                         <span className={`${styles.status} ${statusClass(revision.status)}`}>{revisionLabels[revision.status] ?? revision.status.replaceAll("_", " ")}</span>
                       </div>
                       <p>{revision.description}</p>
+                      {safeReferenceLinks(revision.attachment_paths).map((url,index) => <p key={url+index}><a href={url} target="_blank" rel="noopener noreferrer" className="underline">Buka referensi {index+1}</a></p>)}
+                      {revision.additional_fee > 0 && revision.status !== "rejected" && <small>{revision.payment_status === "paid" ? "Biaya lunas terverifikasi" : revision.payment_status === "proof_submitted" ? "Bukti menunggu verifikasi" : revision.status === "awaiting_payment_approval" ? "Menunggu persetujuan biaya" : "Biaya belum lunas"}</small>}
                       <div className={styles.revisionMeta}><span>{dateLabel(revision.requested_at)}</span>{revision.additional_fee > 0 && <strong>Biaya tambahan Rp{Number(revision.additional_fee).toLocaleString("id-ID")}</strong>}</div>
                     </article>
                   ))}

@@ -1,9 +1,11 @@
 "use client";
 
 import { useConfirmDialog } from "@/components/ui/confirm-dialog-provider";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import AdminTaskTabs from "@/components/admin/admin-task-tabs";
 import { createClient } from "@/lib/supabase/client";
+import { materialError, useMaterialAutoSync, isMaterialAccessError } from "@/lib/materials/material-workspace";
 import { hasTaskRichTextContent, normalizeTaskRichText, TaskRichTextEditor } from "@/components/ui/task-rich-text";
 import {
   BookOpen,
@@ -213,7 +215,13 @@ export default function TaskManager({
     [lessons, form.section_id]
   );
 
+  const requestRef = useRef(0);
+  const optionRequestRef = useRef(0);
+  const courseRef = useRef(selectedCourseId);
+  courseRef.current = selectedCourseId;
   const loadData = useCallback(async () => {
+    const requestId = ++requestRef.current;
+    ++optionRequestRef.current;
     if (!selectedCourseId) {
       setSections([]);
       setLessons([]);
@@ -232,11 +240,7 @@ export default function TaskManager({
 
     try {
       const [sectionResult, taskResult, settingsResult] = await Promise.all([
-        supabase
-          .from("course_sections")
-          .select("id, course_id, title, position")
-          .eq("course_id", selectedCourseId)
-          .order("position", { ascending: true }),
+        supabase.rpc("material_task_options", { p_course_id: selectedCourseId }),
         supabase
           .from("course_tasks")
           .select("*")
@@ -249,6 +253,7 @@ export default function TaskManager({
           .maybeSingle(),
       ]);
 
+      if (requestId !== requestRef.current || courseRef.current !== selectedCourseId) return;
       if (sectionResult.error) throw sectionResult.error;
       if (taskResult.error) throw taskResult.error;
 
@@ -265,37 +270,42 @@ export default function TaskManager({
         setSettingsWarning("");
       }
 
-      const loadedSections = (sectionResult.data ?? []) as SectionRow[];
-      setSections(loadedSections);
+      const curriculum = sectionResult.data as { sections: SectionRow[]; lessons: LessonRow[] } | null;
+      setSections(curriculum?.sections ?? []);
+      setLessons(curriculum?.lessons ?? []);
       setTasks((taskResult.data ?? []) as CourseTask[]);
-
-      if (loadedSections.length > 0) {
-        const sectionIds = loadedSections.map((section) => section.id);
-        const lessonResult = await supabase
-          .from("lessons")
-          .select("id, section_id, title, position, status")
-          .in("section_id", sectionIds)
-          .order("position", { ascending: true });
-        if (lessonResult.error) throw lessonResult.error;
-        setLessons((lessonResult.data ?? []) as LessonRow[]);
-      } else {
-        setLessons([]);
-      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memuat data tugas.");
+      if (requestId !== requestRef.current || courseRef.current !== selectedCourseId) return;
+      setError(materialError(err, "Gagal memuat data tugas."));
       setSections([]);
       setLessons([]);
       setTasks([]);
       setFinalTaskId(null);
       setCertificateSettings(null);
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current && courseRef.current === selectedCourseId) setLoading(false);
     }
   }, [selectedCourseId, supabase]);
 
   useEffect(() => {
     void loadData();
+    return () => { ++requestRef.current; ++optionRequestRef.current; };
   }, [loadData]);
+
+  const refreshCurriculum = async () => {
+    if (!selectedCourseId) return;
+    const requestId = ++optionRequestRef.current;
+    const response = await supabase.rpc("material_task_options", { p_course_id: selectedCourseId });
+    const { data, error: optionError } = response;
+    if (requestId !== optionRequestRef.current || courseRef.current !== selectedCourseId) return;
+    if (optionError) {
+      if (isMaterialAccessError(optionError)) { setSections([]); setLessons([]); setTasks([]); setError(optionError.message); }
+      return;
+    }
+    const curriculum = data as { sections: SectionRow[]; lessons: LessonRow[] } | null;
+    if (curriculum) { setSections(curriculum.sections ?? []); setLessons(curriculum.lessons ?? []); }
+  };
+  useMaterialAutoSync(selectedCourseId, loading || saving || formOpen || Boolean(deletingId), refreshCurriculum);
 
   function openCreateForm(sectionId?: string) {
     setEditingTaskId(null);
@@ -430,7 +440,7 @@ export default function TaskManager({
       setForm(emptyForm);
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menyimpan tugas.");
+      setError(materialError(err, "Gagal menyimpan tugas."));
     } finally {
       setSaving(false);
     }
@@ -458,7 +468,7 @@ export default function TaskManager({
       setSuccess("Tugas berhasil dihapus.");
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menghapus tugas.");
+      setError(materialError(err, "Gagal menghapus tugas."));
     } finally {
       setDeletingId(null);
     }
@@ -558,6 +568,7 @@ export default function TaskManager({
   const draftCount = tasks.length - publishedCount;
   return (
     <div className="space-y-5">
+        <AdminTaskTabs active="tasks" />
         {error && <div className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
         {success && <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{success}</div>}
 
@@ -565,15 +576,12 @@ export default function TaskManager({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0 flex-1">
               <label className="text-sm font-medium text-slate-700" htmlFor="task-course">Pilih kelas</label>
-              <select id="task-course" value={selectedCourseId} onChange={(event) => { setSelectedCourseId(event.target.value); setFormOpen(false); }} className={inputClass()}>
+              <select id="task-course" value={selectedCourseId} onChange={(event) => { ++requestRef.current; ++optionRequestRef.current; setSections([]); setLessons([]); setTasks([]); setLoading(true); setSelectedCourseId(event.target.value); setFormOpen(false); }} disabled={saving || Boolean(deletingId) || savingFinalTask} className={inputClass()}>
                 {courses.length === 0 && <option value="">Belum ada kelas</option>}
                 {courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
               </select>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Link href="/admin/pemeriksaan-tugas" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 text-[12px] font-semibold text-violet-700 transition hover:bg-violet-100">
-                <ClipboardList size={15} /> Periksa Pengumpulan
-              </Link>
               <Link href="/admin/materi" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-[12px] font-semibold text-slate-600 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-800">
                 <Layers3 size={15} /> Atur Bab & Materi
               </Link>

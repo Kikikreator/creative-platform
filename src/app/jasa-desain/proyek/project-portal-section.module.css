@@ -214,3 +214,11 @@
 .finalDeliveryNotice strong{color:#354638;font-size:11px;font-weight:800}
 .finalDeliveryNotice p{margin:0;color:#718073;font-size:10px;line-height:1.7}
 @media(max-width:560px){.approvalCard{align-items:stretch;flex-direction:column}.approvalCard :global(.approvalActionWrap){width:100%}.approvalCard :global(.approvalActionWrap button){width:100%}.finalDeliveryNotice{padding:13px}}
+
+/* Revision actions reuse the existing portal palette and spacing. */
+.revisionActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:9px}
+.revisionCancel{border:1px solid #e0caca;border-radius:8px;background:#fff;color:#a53c34;font-size:11px;font-weight:700;cursor:pointer;padding:8px 12px}
+.revisionCancel:hover{background:#fff5f3}
+.revisionCancel:disabled{opacity:.55;cursor:not-allowed}
+.revisionReferences{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.revisionReferences a{font-size:11px;color:#087d17;text-decoration:underline}

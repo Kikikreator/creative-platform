@@ -99,6 +99,8 @@ export default function CourseCertificatePanel({
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [status, setStatus] = useState<CertificateStatus | null>(null);
+  const [issuedArchive, setIssuedArchive] = useState<CertificateStatus["certificate"]>(null);
+  const statusRequestRef = useRef(0);
   const [rating, setRating] = useState(0);
   const [reviewText, setReviewText] = useState("");
   const [showReviewForm, setShowReviewForm] = useState(false);
@@ -110,43 +112,82 @@ export default function CourseCertificatePanel({
   const [notice, setNotice] = useState("");
 
   const loadStatus = useCallback(async () => {
+    const requestId = ++statusRequestRef.current;
     setLoading(true);
     setError("");
+    // Sertifikat yang sudah terbit adalah arsip terpisah dari progres kurikulum
+    // saat ini. Tetap tampilkan arsip aktif meskipun materi baru ditambahkan.
+    const loadIssuedArchive = async (): Promise<CertificateStatus["certificate"]> => {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user) return null;
+      const { data, error } = await supabase
+        .from("course_certificates")
+        .select("id, certificate_number, issued_at, full_name_snapshot, course_title_snapshot")
+        .eq("course_id", courseId)
+        .eq("user_id", user.id)
+        .is("revoked_at", null)
+        .order("issued_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error || !data) return null;
+      return {
+        id: data.id,
+        certificate_number: data.certificate_number,
+        issued_at: data.issued_at,
+        full_name: data.full_name_snapshot,
+        course_title: data.course_title_snapshot,
+      };
+    };
+    try {
+      const [statusResult, archive] = await Promise.all([
+        (supabase as any).rpc("get_member_course_certificate_status", { p_course_id: courseId }),
+        loadIssuedArchive().catch(() => null),
+      ]);
+      if (requestId !== statusRequestRef.current) return;
+      setIssuedArchive(archive);
+      if (statusResult.error) {
+        setError(statusResult.error.message);
+        setStatus(null);
+        return;
+      }
 
-    const { data, error: loadError } = await (supabase as any).rpc(
-      "get_member_course_certificate_status",
-      { p_course_id: courseId }
-    );
+      const { data: templateSetting, error: templateError } = await (supabase as any)
+        .from("course_certificate_settings")
+        .select("template_path")
+        .eq("course_id", courseId)
+        .maybeSingle();
+      if (requestId !== statusRequestRef.current) return;
+      if (templateError) setError(templateError.message);
 
-    if (loadError) {
-      setError(loadError.message);
-      setStatus(null);
-      setLoading(false);
-      return;
+      const nextStatus = statusResult.data as CertificateStatus;
+      if (!nextStatus) { setStatus(null); return; }
+      const templateReady = Boolean(templateSetting?.template_path);
+      setStatus({
+        ...nextStatus,
+        template_ready: templateReady,
+        can_request_approval: !archive && nextStatus.can_request_approval,
+        can_submit_review: Boolean(!archive && nextStatus.can_submit_review && templateReady),
+      });
+    } catch (err) {
+      if (requestId === statusRequestRef.current) {
+        setStatus(null);
+        setIssuedArchive(null);
+        setError(err instanceof Error ? err.message : "Status sertifikat belum dapat diperiksa.");
+      }
+    } finally {
+      if (requestId === statusRequestRef.current) setLoading(false);
     }
-
-    const { data: templateSetting, error: templateError } = await (supabase as any)
-      .from("course_certificate_settings")
-      .select("template_path")
-      .eq("course_id", courseId)
-      .maybeSingle();
-
-    if (templateError) setError(templateError.message);
-
-    const nextStatus = data as CertificateStatus;
-    const templateReady = Boolean(templateSetting?.template_path);
-
-    setStatus({
-      ...nextStatus,
-      template_ready: templateReady,
-      can_submit_review: Boolean(nextStatus.can_submit_review && templateReady),
-    });
-    setLoading(false);
   }, [courseId, supabase]);
 
   useEffect(() => {
+    setStatus(null);
+    setIssuedArchive(null);
     void loadStatus();
+    return () => { ++statusRequestRef.current; };
   }, [loadStatus, refreshKey]);
+
+  const downloadCertificate = issuedArchive ?? (status?.can_download ? status.certificate : null);
+  const certificateIssued = Boolean(downloadCertificate);
 
   const learningRequirementsComplete = Boolean(
     status &&
@@ -165,7 +206,7 @@ export default function CourseCertificatePanel({
     if (loading) return;
 
     const shouldShowCompletionInfo = Boolean(
-      status &&
+      !certificateIssued && status &&
         (status.can_request_approval ||
           (!status.enabled && learningRequirementsComplete))
     );
@@ -185,6 +226,7 @@ export default function CourseCertificatePanel({
     status?.enabled,
     status?.can_request_approval,
     learningRequirementsComplete,
+    certificateIssued,
   ]);
 
   // Perbarui status saat peserta kembali ke tab ini, misalnya setelah Mentor menilai tugas
@@ -257,18 +299,15 @@ export default function CourseCertificatePanel({
     setBusy(false);
   }
 
-  const certificateIssued = Boolean(
-    status?.can_download && status.certificate
-  );
   const canOpenCertificateStep = Boolean(
-    status?.mentor_approval_status === "approved" &&
+    !certificateIssued && status?.mentor_approval_status === "approved" &&
       status.can_submit_review
   );
-  const canRequestApproval = Boolean(status?.can_request_approval);
-  const approvalPending = status?.mentor_approval_status === "pending";
+  const canRequestApproval = Boolean(!certificateIssued && status?.can_request_approval);
+  const approvalPending = !certificateIssued && status?.mentor_approval_status === "pending";
   const revisionRequested =
-    status?.mentor_approval_status === "revision_requested";
-  const mentorApproved = status?.mentor_approval_status === "approved";
+    !certificateIssued && status?.mentor_approval_status === "revision_requested";
+  const mentorApproved = !certificateIssued && status?.mentor_approval_status === "approved";
   const reviewValidationMessage = getReviewValidationMessage(reviewText);
 
   // Syarat pembelajaran dihitung terpisah dari persetujuan akhir Mentor.
@@ -334,11 +373,11 @@ export default function CourseCertificatePanel({
 
   let statusHeading = "Status kelulusan belum dapat diperiksa";
   let statusDescription = "Perbarui status untuk membaca kembali progres dan persyaratan kelas.";
-  if (status) {
-    if (certificateIssued) {
-      statusHeading = "Sertifikat sudah diterbitkan";
-      statusDescription = "Seluruh proses selesai. Sertifikatmu sudah tersedia untuk diunduh.";
-    } else if (!status.enabled) {
+  if (certificateIssued) {
+    statusHeading = "Sertifikat sudah diterbitkan";
+    statusDescription = "Sertifikat yang sudah diterbitkan tetap tersedia meskipun kurikulum kelas diperbarui.";
+  } else if (status) {
+    if (!status.enabled) {
       statusHeading = learningRequirementsComplete
         ? "Progres belajarmu lengkap, tetapi sertifikat belum diaktifkan"
         : "Penerbitan sertifikat belum diaktifkan Admin";
@@ -457,7 +496,7 @@ export default function CourseCertificatePanel({
               </p>
             )}
 
-            {!loading && status && !status.enabled && (
+            {!loading && !certificateIssued && status && !status.enabled && (
               <p className="mt-2 flex items-center gap-2 text-[10px] leading-5 text-[#938BA5]">
                 <LockKeyhole size={12} className="shrink-0" />
                 Fitur sertifikat untuk kelas ini belum diaktifkan oleh Admin.
@@ -502,10 +541,10 @@ export default function CourseCertificatePanel({
           </div>
         </div>
 
-        {certificateIssued && status?.certificate ? (
+        {certificateIssued && downloadCertificate ? (
           <div className="flex w-full shrink-0 flex-col gap-2 md:w-auto md:items-end">
             <a
-              href={`/api/certificates/${status.certificate.id}/pdf`}
+              href={`/api/certificates/${downloadCertificate.id}/pdf`}
               className={primaryButtonClass}
             >
               <Download size={15} />
@@ -513,7 +552,7 @@ export default function CourseCertificatePanel({
             </a>
             <Link
               href={`/sertifikat/verifikasi/${encodeURIComponent(
-                status.certificate.certificate_number
+                downloadCertificate.certificate_number
               )}`}
               className="text-center text-[10px] font-semibold text-[#746D7B] underline underline-offset-2 hover:text-[#260047]"
             >

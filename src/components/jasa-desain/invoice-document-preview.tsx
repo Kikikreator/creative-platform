@@ -21,6 +21,7 @@ export type InvoicePreviewProject = {
   package_name_snapshot: string;
   output_summary_snapshot: string;
   total_amount: number | string;
+  base_service_amount?: number | string | null;
   dp_percentage: number | string;
   dp_amount: number | string;
   amount_paid: number | string;
@@ -74,32 +75,19 @@ function invoiceStatusLabel(status: string) {
 }
 
 export default function InvoiceDocumentPreview({ invoice, project }: Props) {
-  const isFullPayment = invoice.invoice_type === "full";
   const lineItem = ["dp", "full", "final"].includes(invoice.invoice_type)
     ? project.output_summary_snapshot || "Layanan jasa desain sesuai rincian pesanan."
     : invoice.description || project.output_summary_snapshot || "Layanan jasa desain sesuai rincian pesanan.";
 
-  const remainingAmount = isFullPayment
-    ? Math.max(Number(project.total_amount) - Number(project.amount_paid), 0)
-    : invoice.invoice_type === "dp"
-      ? Math.max(Number(project.total_amount) - Number(project.dp_amount), 0)
-      : Math.max(Number(project.total_amount) - Number(project.amount_paid), 0);
-
-  const summaryRows: Array<[string, string, boolean]> = isFullPayment
-    ? [
-        ["Total nilai proyek", formatIDR(project.total_amount), false],
-        ["Skema pembayaran", "Pembayaran penuh 100%", false],
-        ["Sudah dibayar", formatIDR(project.amount_paid), false],
-        ["Tagihan invoice ini", formatIDR(invoice.amount), true],
-        ["Sisa tagihan proyek", formatIDR(remainingAmount), false],
-      ]
-    : [
-        ["Total nilai proyek", formatIDR(project.total_amount), false],
-        [`Persentase DP (${Number(project.dp_percentage)}%)`, formatIDR(project.dp_amount), false],
-        ["Sudah dibayar", formatIDR(project.amount_paid), false],
-        ["Tagihan invoice ini", formatIDR(invoice.amount), true],
-        [invoice.invoice_type === "dp" ? "Sisa setelah DP dibayar" : "Sisa tagihan proyek", formatIDR(remainingAmount), false],
-      ];
+  const base = Number(project.base_service_amount ?? project.total_amount);
+  const summaryRows: Array<[string, string, boolean]> = [
+    ["Harga paket desain", formatIDR(base), false],
+    ["Biaya tambahan (termasuk revisi)", formatIDR(Math.max(0, Number(project.total_amount) - base)), false],
+    ["Total nilai proyek", formatIDR(project.total_amount), false],
+    ["Sudah dibayar", formatIDR(project.amount_paid), false],
+    [invoice.status === "void" ? "Nominal invoice dibatalkan" : "Nominal invoice ini", formatIDR(invoice.amount), true],
+    ["Sisa tagihan saat ini", formatIDR(Math.max(0, Number(project.total_amount) - Number(project.amount_paid))), false],
+  ];
 
   return (
     <article className={styles.paper} aria-label={`Dokumen invoice ${invoice.invoice_number}`}>

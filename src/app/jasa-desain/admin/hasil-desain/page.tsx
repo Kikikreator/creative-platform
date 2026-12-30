@@ -29,6 +29,7 @@ type RevisionRow = {
   additional_fee: number;
   status: string;
   requested_at: string;
+  attachment_paths: string[] | null;
 };
 
 type ProjectRow = {
@@ -57,7 +58,7 @@ export default async function AdminDesignFilesPage({ searchParams }: Props) {
     .order("created_at", { ascending: false })
     .limit(1000);
   let revisionQuery = db.from("design_revision_requests")
-    .select("id,project_id,revision_number,description,additional_fee,status,requested_at")
+    .select("id,project_id,revision_number,description,additional_fee,status,requested_at,attachment_paths")
     .order("requested_at", { ascending: false })
     .limit(1000);
 
@@ -77,6 +78,10 @@ export default async function AdminDesignFilesPage({ searchParams }: Props) {
       .in("id", projectIds)
     : { data: [] as ProjectRow[], error: null };
 
+  const invoiceResult = revisions.length ? await db.from("design_invoices")
+    .select("revision_request_id,status").eq("invoice_type","revision").neq("status","void")
+    .in("revision_request_id",revisions.map(item => item.id)) : {data:[],error:null};
+  const paymentStatusMap = new Map<string, string>((invoiceResult.data ?? []).map(item => [String(item.revision_request_id), String(item.status)]));
   const projects = (projectRows ?? []) as ProjectRow[];
   const designerIds = [...new Set(projects.map((project) => project.assigned_designer_id).filter((id): id is string => Boolean(id)))];
   const { data: designerRows } = designerIds.length
@@ -93,10 +98,10 @@ export default async function AdminDesignFilesPage({ searchParams }: Props) {
     ...project,
     designer_name: project.assigned_designer_id ? designerMap.get(project.assigned_designer_id) ?? null : null,
     files: signedFiles.filter((file) => file.project_id === project.id),
-    revisions: revisions.filter((revision) => revision.project_id === project.id),
+    revisions: revisions.filter((revision) => revision.project_id === project.id).map(revision => ({...revision,payment_status:paymentStatusMap.get(revision.id) ?? null})),
   })).filter((project) => project.files.length > 0 || project.revisions.length > 0);
 
-  const loadError = [filesResult.error?.message, revisionsResult.error?.message, projectError?.message].filter(Boolean).join(" · ");
+  const loadError = [filesResult.error?.message, revisionsResult.error?.message, projectError?.message,invoiceResult.error?.message].filter(Boolean).join(" · ");
 
   return <DesignWorkspace projects={rows} initialTab={initialTab} periodLabel={period.label} loadError={loadError || null} />;
 }

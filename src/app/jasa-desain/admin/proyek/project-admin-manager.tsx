@@ -30,6 +30,7 @@ type Row = {
   service_name_snapshot: string;
   package_name_snapshot: string;
   total_amount: number;
+  base_service_amount: number | null;
   amount_paid: number;
   status: string;
   progress_percent: number;
@@ -65,7 +66,7 @@ const revisionLabels: Record<string, string> = {
   reviewed: "Ditinjau",
   in_progress: "Sedang dikerjakan",
   completed: "Selesai",
-  rejected: "Ditolak",
+  rejected: "Dibatalkan/ditolak",
 };
 
 function displayProgress(row: Row) {
@@ -198,6 +199,8 @@ export default function ProjectAdminManager({ rows }: { rows: Row[] }) {
                 <div><small>Paket</small><strong>{selected.package_name_snapshot}</strong></div>
                 <div><small>Desainer</small><strong>{selected.designer_name || "Belum ditetapkan"}</strong></div>
                 <div><small>Status pekerjaan</small><strong>{labels[selected.status] ?? selected.status.replaceAll("_", " ")}</strong></div>
+                <div><small>Harga paket</small><strong>{formatIDR(selected.base_service_amount ?? selected.total_amount)}</strong></div>
+                <div><small>Biaya tambahan</small><strong>{formatIDR(Math.max(0, Number(selected.total_amount)-Number(selected.base_service_amount ?? selected.total_amount)))}</strong></div>
                 <div><small>Total proyek</small><strong>{formatIDR(selected.total_amount)}</strong></div>
                 <div><small>Sudah dibayar</small><strong>{formatIDR(selected.amount_paid)}</strong></div>
                 <div><small>Tanggal mulai</small><strong>{dateLabel(selected.start_date)}</strong></div>
@@ -234,7 +237,7 @@ export default function ProjectAdminManager({ rows }: { rows: Row[] }) {
             <footer className={styles.modalFooter}>
               <span>{selected.status === "completed" ? "Proyek sudah selesai." : selected.status === "waiting_final_delivery" ? "Klik konfirmasi setelah file final benar-benar dikirim melalui WhatsApp." : "Status mengikuti pembaruan terakhir dari desainer dan portal klien."}</span>
               <div>
-                {selected.status === "waiting_final_delivery" && Number(selected.amount_paid) >= Number(selected.total_amount) && (
+                {selected.status === "waiting_final_delivery" && Number(selected.amount_paid) === Number(selected.total_amount) && !selected.revisions.some(r => ["awaiting_payment_approval","submitted","reviewed","in_progress"].includes(r.status)) && (
                   <button
                     type="button"
                     className={styles.confirmDeliveryButton}

@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { ArrowUpRight, ClipboardList, Clock3, Layers3, CheckCircle2, CreditCard, Sparkles, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { getDesignAdminContext } from "@/lib/jasa-desain/auth-server";
 import { getDesignPeriod, periodDateKey, sumMoney } from "@/lib/jasa-desain/admin-period";
 import { formatIDR } from "../catalog-data";
@@ -33,6 +34,22 @@ export default async function DesignAdminHomePage({ searchParams }: Props) {
   const context = await getDesignAdminContext();
   if (!context) redirect("/jasa-desain/login?next=%2Fjasa-desain%2Fadmin");
   const supabase = context.supabase;
+  const db = createServiceRoleClient();
+  const workQueue = await Promise.all([
+    db.from("design_order_requests").select("id", {count:"exact",head:true}).in("status",["submitted","reviewed","accepted"]),
+    db.from("design_invoices").select("id", {count:"exact",head:true}).eq("status","proof_submitted"),
+    db.from("design_invoices").select("id", {count:"exact",head:true}).eq("invoice_type","revision").in("status",["unpaid","rejected"]),
+    db.from("design_orders").select("id", {count:"exact",head:true}).lt("target_completion_date",new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())).in("status",["scheduled","in_progress","revision","waiting_customer_review","on_hold"]),
+    db.from("design_orders").select("id", {count:"exact",head:true}).eq("status","waiting_final_delivery"),
+  ]);
+  const tasks = [
+    {label:"Pesanan menunggu konfirmasi",href:"/jasa-desain/admin/pesanan?bulan=all"},
+    {label:"Bukti pembayaran menunggu verifikasi",href:"/jasa-desain/admin/invoice"},
+    {label:"Revisi berbayar menunggu pembayaran",href:"/jasa-desain/admin/invoice"},
+    {label:"Proyek melewati target",href:"/jasa-desain/admin/proyek?bulan=all"},
+    {label:"Proyek siap pengiriman final",href:"/jasa-desain/admin/proyek?bulan=all"},
+  ];
+
 
   let requestQuery = supabase.from("design_order_requests").select("id,status,customer_name,service_name_snapshot,created_at").order("created_at", { ascending: false }).limit(2000);
   let orderQuery = supabase.from("design_orders").select("id,project_code,customer_name,service_name_snapshot,status,created_at,updated_at").order("updated_at", { ascending: false }).limit(2000);
@@ -159,6 +176,11 @@ export default async function DesignAdminHomePage({ searchParams }: Props) {
         <Stat label="Menunggu pembayaran awal" value={waitingDp} note="Invoice awal belum lunas" icon={Clock3}/>
         <Stat label="Sedang diproses" value={inProgress} note="Proyek aktif dalam pengerjaan" icon={Layers3}/>
         <Stat label="Proyek selesai" value={completed} note="Proyek yang diselesaikan" icon={CheckCircle2}/>
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.panelHead}><div><h2>Perlu tindak lanjut</h2><p>Semua proyek aktif, di luar filter periode laporan.</p></div><Clock3 size={18} color="#087D17"/></div>
+        <div className={styles.statusList}>{tasks.map((task, index) => <Link className={styles.statusItem} key={task.label} href={task.href}><div className={styles.statusTop}><span>{task.label}</span><strong>{workQueue[index].error ? "—" : workQueue[index].count ?? 0}</strong></div></Link>)}</div>
       </section>
 
       <section className={styles.revenuePanel}>

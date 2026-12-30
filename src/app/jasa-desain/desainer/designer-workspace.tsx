@@ -1,5 +1,6 @@
 "use client";
 
+import { safeReferenceLinks } from "@/lib/jasa-desain/revision-billing";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -139,8 +140,8 @@ function BriefDialog({ project, onClose, view }: { project: DesignerProject; onC
   const waitingFinalPayment = project.status === "waiting_final_payment";
   const waitingFinal = project.status === "waiting_final_delivery";
   const waitingReview = project.status === "waiting_customer_review";
-  const revisionAwaitingClientApproval = project.revisions.some((revision) => revision.status === "awaiting_payment_approval");
-  const revisionPaymentPending = project.revisions.some((revision) => revision.additional_fee > 0 && ["submitted", "reviewed"].includes(revision.status));
+  const revisionAwaitingClientApproval = project.revisionAwaitingClientApproval;
+  const revisionPaymentPending = project.revisionPaymentPending;
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -192,9 +193,11 @@ function BriefDialog({ project, onClose, view }: { project: DesignerProject; onC
                 <article className={styles.revisionDetailItem} key={revision.id}>
                   <div className={styles.revisionDetailTop}>
                     <strong>Revisi #{revision.revision_number}</strong>
-                    <span>{revision.status === "submitted" ? "Baru diajukan" : revision.status === "reviewed" ? "Ditinjau" : revision.status === "in_progress" ? "Sedang dikerjakan" : revision.status === "completed" ? "Selesai" : revision.status === "rejected" ? "Ditolak" : revision.status.replaceAll("_", " ")}</span>
+                    <span>{revision.status === "submitted" ? "Baru diajukan" : revision.status === "reviewed" ? "Ditinjau" : revision.status === "in_progress" ? "Sedang dikerjakan" : revision.status === "completed" ? "Selesai" : revision.status === "rejected" ? "Dibatalkan/ditolak" : revision.status.replaceAll("_", " ")}</span>
                   </div>
                   <p>{revision.description}</p>
+                  {safeReferenceLinks(revision.attachment_paths).map((url, i) => <p key={url + i}><a href={url} target="_blank" rel="noopener noreferrer" className="underline">Buka referensi {i + 1}</a></p>)}
+                  {Number(revision.additional_fee) > 0 && revision.status !== "rejected" && <small>{revision.payment_status === "paid" ? "Pembayaran revisi terverifikasi" : revision.status === "awaiting_payment_approval" ? "Menunggu persetujuan biaya" : revision.payment_status === "proof_submitted" ? "Bukti pembayaran menunggu verifikasi" : "Pembayaran revisi belum terverifikasi"}</small>}
                   <small>Diajukan {new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(revision.requested_at))}</small>
                   {revision.additional_fee > 0 && <b>Biaya tambahan: Rp {Number(revision.additional_fee).toLocaleString("id-ID")}</b>}
                 </article>
@@ -284,6 +287,8 @@ function BriefDialog({ project, onClose, view }: { project: DesignerProject; onC
                   <article key={revision.id}>
                     <strong>Revisi #{revision.revision_number} · {revision.status.replaceAll("_", " ")}</strong>
                     <p>{revision.description}</p>
+                  {safeReferenceLinks(revision.attachment_paths).map((url, i) => <p key={url + i}><a href={url} target="_blank" rel="noopener noreferrer" className="underline">Buka referensi {i + 1}</a></p>)}
+                  {Number(revision.additional_fee) > 0 && revision.status !== "rejected" && <small>{revision.payment_status === "paid" ? "Pembayaran revisi terverifikasi" : revision.status === "awaiting_payment_approval" ? "Menunggu persetujuan biaya" : revision.payment_status === "proof_submitted" ? "Bukti pembayaran menunggu verifikasi" : "Pembayaran revisi belum terverifikasi"}</small>}
                     {revision.additional_fee > 0 && <small>Biaya tambahan: Rp {Number(revision.additional_fee).toLocaleString("id-ID")}</small>}
                   </article>
                 ))}</div>
@@ -432,7 +437,7 @@ function DesignerProjectCard({
               <small>{project.service_name_snapshot}</small>
             </span>
           </button>
-          <span className={`${styles.statusLabel} ${styles.statusPending}`}>{activeRevision?.status === "in_progress" ? "Sedang dikerjakan" : activeRevision?.status === "reviewed" ? "Sudah ditinjau" : activeRevision?.status === "awaiting_payment_approval" ? "Menunggu biaya" : "Revisi baru"}</span>
+          <span className={`${styles.statusLabel} ${styles.statusPending}`}>{project.revisionAwaitingClientApproval ? "Menunggu persetujuan biaya" : project.revisionPaymentPending ? "Menunggu pembayaran" : activeRevision?.payment_status === "paid" && activeRevision.status !== "in_progress" ? "Lunas · siap dikerjakan" : activeRevision?.status === "in_progress" ? "Sedang dikerjakan" : activeRevision?.status === "reviewed" ? "Sudah ditinjau" : activeRevision?.status === "awaiting_payment_approval" ? "Menunggu biaya" : "Revisi baru"}</span>
         </div>
         <div className={styles.focusDescription}>
           <strong>{activeRevision ? `Revisi #${activeRevision.revision_number}` : "Permintaan revisi"}</strong>
@@ -447,7 +452,7 @@ function DesignerProjectCard({
   }
 
   if (view === "delivery") {
-    const deliveryText = project.status === "waiting_final_delivery"
+    const deliveryText = project.revisionAwaitingClientApproval ? "Menunggu persetujuan biaya revisi" : project.revisionPaymentPending ? "Menunggu pembayaran revisi terverifikasi" : project.status === "waiting_final_delivery"
       ? "Pembayaran lunas · menunggu admin mengirim file final melalui WhatsApp"
       : project.status === "waiting_customer_review"
         ? "Preview sudah dikirim · menunggu pemeriksaan klien"
@@ -527,6 +532,15 @@ export default function DesignerWorkspace({
 }) {
   const [selectedProject, setSelectedProject] = useState<DesignerProject | null>(null);
   const [activeTaskTab, setActiveTaskTab] = useState<TaskTab>("tasks");
+  const router = useRouter();
+  const liveSelectedProject = selectedProject ? projects.find(item => item.id === selectedProject.id) ?? null : null;
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") router.refresh(); };
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, [router]);
+
 
   useEffect(() => {
     if (!initialProjectId) return;
@@ -547,7 +561,7 @@ export default function DesignerWorkspace({
       ...project,
       revisions: monthKey === "all"
         ? project.revisions
-        : project.revisions.filter((revision) => monthOf(revision.requested_at) === monthKey),
+        : project.revisions.filter((revision) => monthOf(revision.requested_at) === monthKey || ["submitted", "reviewed", "in_progress", "awaiting_payment_approval"].includes(revision.status)),
     }))
     .filter((project) => project.revisions.some((revision) => ["awaiting_payment_approval", "submitted", "reviewed", "in_progress"].includes(revision.status))
       || (project.status === "revision" && project.revisions.length === 0 && projectOverlapsMonth(project, monthKey))),
@@ -606,8 +620,8 @@ export default function DesignerWorkspace({
       ) : (
         <div className={styles.list}>
           {visibleProjects.map((project) => {
-            const revisionAwaitingClientApproval = project.revisions.some((revision) => revision.status === "awaiting_payment_approval");
-            const revisionPaymentPending = project.revisions.some((revision) => revision.additional_fee > 0 && ["submitted", "reviewed"].includes(revision.status));
+            const revisionAwaitingClientApproval = project.revisionAwaitingClientApproval;
+            const revisionPaymentPending = project.revisionPaymentPending;
             const canEditProgress = initialView === "all"
               && activeTaskTab === "tasks"
               && ["scheduled", "in_progress", "revision", "on_hold"].includes(project.status)
@@ -625,7 +639,7 @@ export default function DesignerWorkspace({
         </div>
       )}
 
-      {selectedProject && <BriefDialog project={selectedProject} view={initialView} onClose={() => setSelectedProject(null)}/>}
+      {liveSelectedProject && <BriefDialog project={liveSelectedProject} view={initialView} onClose={() => setSelectedProject(null)}/>}
     </div>
   );
 }

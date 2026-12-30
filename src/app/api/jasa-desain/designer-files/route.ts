@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { createDesignServerClient } from "@/lib/jasa-desain/auth-server";
+import { workflowError } from "@/lib/jasa-desain/project-session";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const runtime = "nodejs";
@@ -76,7 +77,7 @@ export async function POST(request: Request) {
 
     const db = createServiceRoleClient();
     const { data: project } = await db.from("design_orders")
-      .select("id,project_code,status,assigned_designer_id")
+      .select("id,project_code,status,assigned_designer_id,updated_at")
       .eq("id", projectId)
       .eq("assigned_designer_id", team.id)
       .maybeSingle();
@@ -85,14 +86,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Preview hanya dapat diunggah saat pengerjaan atau revisi." }, { status: 409 });
     }
 
-    const { count: pendingRevisionInvoices } = await db.from("design_invoices")
-      .select("id", { count: "exact", head: true })
-      .eq("project_id", project.id)
-      .eq("invoice_type", "revision")
-      .in("status", ["unpaid", "proof_submitted", "rejected"]);
-    if ((pendingRevisionInvoices ?? 0) > 0) {
-      return NextResponse.json({ error: "Revisi tambahan belum dapat dikerjakan karena invoice revisi belum lunas terverifikasi." }, { status: 409 });
-    }
+    const { error: accessError } = await db.rpc("design_assert_work_access_v2", { p_project_id: project.id });
+    if (accessError) return NextResponse.json({ error: workflowError(accessError, "Akses pengerjaan belum dapat diperiksa.") }, { status: 409 });
 
     const originalName = file.name.split(/[\\/]/).pop()?.slice(0, 180) || `desain-${randomUUID()}.${extension}`;
     const mimeType = mimeByExtension[extension] || "application/octet-stream";
@@ -107,61 +102,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Preview belum dapat disimpan. Periksa koneksi dan konfigurasi penyimpanan." }, { status: 500 });
     }
 
-    const { data: storedFile, error: fileError } = await db.from("design_project_files").insert({
-      project_id: project.id,
-      file_category: "preview",
-      file_name: originalName,
-      storage_path: path,
-      mime_type: mimeType,
-      file_size: file.size,
-      visible_to_customer: true,
-      uploaded_by: user.id,
-    }).select("id").single();
-
-    if (fileError || !storedFile) {
-      await db.storage.from("design-project-private").remove([path]);
-      console.error("Designer preview metadata insert failed:", fileError?.message ?? "No file row returned");
-      return NextResponse.json({ error: "Preview diterima, tetapi pencatatannya gagal. File sementara telah dibersihkan." }, { status: 500 });
-    }
-
-    const { error: updateError } = await db.from("design_orders").update({
-      status: "waiting_customer_review",
-      progress_percent: Math.max(85, project.status === "revision" ? 85 : 80),
-      updated_at: new Date().toISOString(),
-    }).eq("id", project.id);
-
-    if (updateError) {
-      await db.from("design_project_files").delete().eq("id", storedFile.id);
-      await db.storage.from("design-project-private").remove([path]);
-      console.error("Project status update after preview upload failed:", updateError.message);
-      return NextResponse.json({ error: "Preview belum dapat dipublikasikan karena status proyek gagal diperbarui." }, { status: 500 });
-    }
-
-    const { data: activeRevision } = await db.from("design_revision_requests")
-      .select("id")
-      .eq("project_id", project.id)
-      .in("status", ["submitted", "reviewed", "in_progress"])
-      .order("requested_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (activeRevision) {
-      const { error: revisionUpdateError } = await db.from("design_revision_requests").update({
-        status: "completed",
-        completed_at: new Date().toISOString(),
-      }).eq("id", activeRevision.id);
-      if (revisionUpdateError) console.error("Revision completion update failed:", revisionUpdateError.message);
-    }
-
-    const { error: eventError } = await db.from("design_project_events").insert({
-      project_id: project.id,
-      event_type: "preview_uploaded",
-      title: "Preview desain tersedia",
-      description: "Tim desain mengunggah preview. Silakan periksa dan kirim revisi jika diperlukan.",
-      visible_to_customer: true,
-      created_by: user.id,
+    const { data: published, error: publishError } = await db.rpc("design_publish_preview_v2", {
+      p_project_id: project.id, p_team_id: team.id, p_user_id: user.id,
+      p_expected_updated_at: project.updated_at, p_file_name: originalName,
+      p_storage_path: path, p_mime_type: mimeType, p_file_size: file.size,
     });
-    if (eventError) console.error("Preview upload event insert failed:", eventError.message);
+    if (publishError || !published?.success) {
+      // In uncertain network failures, check metadata before deleting an object
+      // that may already have been published successfully.
+      const { data: existing, error: lookupError } = await db.from("design_project_files")
+        .select("id").eq("project_id", project.id).eq("storage_path", path).maybeSingle();
+      if (!existing) {
+        if (!lookupError) await db.storage.from("design-project-private").remove([path]);
+        return NextResponse.json({ error: workflowError(publishError, "Preview belum dapat dipublikasikan. Muat ulang untuk memeriksa status terbaru.") }, { status: 409 });
+      }
+    }
 
     revalidatePath("/jasa-desain/admin/hasil-desain");
     revalidatePath("/jasa-desain/proyek");

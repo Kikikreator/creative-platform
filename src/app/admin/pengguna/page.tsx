@@ -15,19 +15,12 @@ import PenggunaManager, {
 
 function PenggunaLoading() {
   return (
-    <div className="space-y-6">
-      <div className="h-7 w-52 animate-pulse rounded-lg bg-slate-200" />
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[1, 2, 3, 4].map((item) => (
-          <div
-            key={item}
-            className="h-28 animate-pulse rounded-[22px] bg-white shadow-sm"
-          />
-        ))}
+    <div className="space-y-5" aria-busy="true" aria-label="Memuat peserta">
+      <div className="flex items-center justify-between gap-3">
+        <div className="h-12 w-64 animate-pulse rounded-xl bg-slate-200" />
+        <div className="h-10 w-32 animate-pulse rounded-lg bg-slate-200" />
       </div>
-
-      <div className="h-72 animate-pulse rounded-[22px] bg-white shadow-sm" />
+      <div className="h-80 animate-pulse rounded-[20px] bg-white shadow-sm" />
     </div>
   );
 }
@@ -105,7 +98,7 @@ async function AdminPenggunaContent() {
     supabase
       .from("alumni_access_requests")
       .select(
-        "id, full_name, email, status, address, province, regency_city, district, created_at"
+        "id, full_name, email, status, address, province, regency_city, district, created_at, claimed_by, whatsapp_number, registration_reason"
       )
       .order("created_at", {
         ascending: false,

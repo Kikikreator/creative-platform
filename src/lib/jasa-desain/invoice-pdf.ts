@@ -25,6 +25,7 @@ type ProjectRecord = {
   output_summary_snapshot: string;
   brief?: Record<string, unknown> | null;
   total_amount: number;
+  base_service_amount?: number | null;
   dp_percentage: number;
   dp_amount: number;
   final_amount: number;
@@ -226,21 +227,15 @@ export async function buildDesignInvoicePdf({ invoice, project }: DesignInvoiceP
   const summaryTop = Math.max(426, lineItemEnd + 28);
   const summaryX = 300;
   const summaryWidth = PAGE_WIDTH - MARGIN - summaryX;
-  const summaryRows: Array<[string, string, boolean]> = invoice.invoice_type === "full"
-    ? [
-      ["Total nilai proyek", formatIDR(project.total_amount), false],
-      ["Skema pembayaran", "Pembayaran penuh 100%", false],
-      ["Sudah dibayar", formatIDR(project.amount_paid), false],
-      ["Tagihan invoice ini", formatIDR(invoice.amount), true],
-      ["Sisa tagihan proyek", formatIDR(Math.max(Number(project.total_amount) - Number(project.amount_paid), 0)), false],
-    ]
-    : [
-      ["Total nilai proyek", formatIDR(project.total_amount), false],
-      [`Persentase DP (${Number(project.dp_percentage)}%)`, formatIDR(project.dp_amount), false],
-      ["Sudah dibayar", formatIDR(project.amount_paid), false],
-      ["Tagihan invoice ini", formatIDR(invoice.amount), true],
-      [invoice.invoice_type === "dp" ? "Sisa setelah DP dibayar" : "Sisa tagihan proyek", formatIDR(invoice.invoice_type === "dp" ? Math.max(Number(project.total_amount) - Number(project.dp_amount), 0) : Math.max(Number(project.total_amount) - Number(project.amount_paid), 0)), false],
-    ];
+  const base = Number(project.base_service_amount ?? project.total_amount);
+  const summaryRows: Array<[string, string, boolean]> = [
+    ["Harga paket desain", formatIDR(base), false],
+    ["Biaya tambahan (termasuk revisi)", formatIDR(Math.max(0, Number(project.total_amount) - base)), false],
+    ["Total nilai proyek", formatIDR(project.total_amount), false],
+    ["Sudah dibayar", formatIDR(project.amount_paid), false],
+    [invoice.status === "void" ? "Invoice dibatalkan" : "Nominal invoice ini", formatIDR(invoice.amount), true],
+    ["Sisa tagihan saat ini", formatIDR(Math.max(0, Number(project.total_amount) - Number(project.amount_paid))), false],
+  ];
   drawRect(summaryX, summaryTop, summaryWidth, 19, LIGHT);
   drawText("RINGKASAN PEMBAYARAN", summaryX + 9, summaryTop + 5, 7, bold, BRAND);
   summaryRows.forEach(([label, value, emphasis], index) => {

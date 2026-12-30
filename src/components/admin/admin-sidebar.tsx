@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import LogoutButton from "@/components/auth/logout-button";
-import { adminNavigation } from "./admin-config";
+import { adminNavigation, ADMIN_TASKS_PATH, ADMIN_TASK_REVIEW_PATH, getAdminTaskTab } from "./admin-config";
 import { useSidebarNotifications } from "@/components/notifications/use-sidebar-notifications";
 
 type AdminSidebarProps = {
@@ -27,6 +27,7 @@ const mobileItems = [
 
 function isActivePath(pathname: string, href: string) {
   if (href === "/admin") return pathname === "/admin";
+  if (getAdminTaskTab(pathname)) return href === ADMIN_TASKS_PATH;
   const matches = adminNavigation.flatMap((section) => section.items)
     .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
     .sort((a, b) => b.href.length - a.href.length);
@@ -43,7 +44,13 @@ function NotificationBadge({ count, collapsed = false }: { count: number; collap
 
 export default function AdminSidebar({ open, collapsed, onClose, onOpen, onToggleCollapsed, userId }: AdminSidebarProps) {
   const pathname = usePathname();
-  const notificationCounts = useSidebarNotifications(userId, pathname);
+  const rawNotificationCounts = useSidebarNotifications(userId, pathname);
+  // Both task routes share one sidebar menu. Keep review notifications visible there.
+  const notificationCounts: Record<string, number> = {
+    ...rawNotificationCounts,
+    [ADMIN_TASKS_PATH]: (rawNotificationCounts[ADMIN_TASKS_PATH] ?? 0)
+      + (rawNotificationCounts[ADMIN_TASK_REVIEW_PATH] ?? 0),
+  };
 
   return (
     <>

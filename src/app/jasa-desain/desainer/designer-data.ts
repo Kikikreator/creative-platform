@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { getRevisionAccess, getRevisionInvoice, type RevisionBillingInvoice } from "@/lib/jasa-desain/revision-billing";
 import { getDesignDesignerContext } from "@/lib/jasa-desain/auth-server";
 
 export type DesignerRevision = {
@@ -9,6 +10,7 @@ export type DesignerRevision = {
   status: string;
   requested_at: string;
   attachment_paths?: string[];
+  payment_status?: string | null;
 };
 
 /**
@@ -32,6 +34,8 @@ export type DesignerProject = {
   updated_at: string;
   completed_at: string | null;
   free_revision_count: number;
+  revisionAwaitingClientApproval: boolean;
+  revisionPaymentPending: boolean;
 };
 
 export type DesignerTeam = {
@@ -86,23 +90,37 @@ export async function getDesignerWorkspaceData() {
         .order("requested_at", { ascending: true })
     : { data: [], error: null };
 
+  const invoiceResult = projectIds.length
+    ? await serviceDb.from("design_invoices").select("project_id,revision_request_id,invoice_type,status,amount")
+        .in("project_id", projectIds).eq("invoice_type", "revision").neq("status", "void")
+    : { data: [], error: null };
+  const invoiceMap = new Map<string, RevisionBillingInvoice[]>();
+  for (const invoice of invoiceResult.data ?? []) {
+    const list = invoiceMap.get(invoice.project_id) ?? [];
+    list.push(invoice);
+    invoiceMap.set(invoice.project_id, list);
+  }
   const revisionMap = new Map<string, DesignerRevision[]>();
   (revisions ?? []).forEach((revision) => {
     const current = revisionMap.get(revision.project_id) ?? [];
-    current.push(revision as DesignerRevision);
+    const invoice = getRevisionInvoice(revision.id, invoiceMap.get(revision.project_id) ?? []);
+    current.push({ ...revision, payment_status: invoice?.status ?? null } as DesignerRevision);
     revisionMap.set(revision.project_id, current);
   });
 
-  const projects = projectRows.map((project) => ({
-    ...project,
-    // The design stage is complete after client approval. Normalize legacy
-    // rows so the designer and admin never show different progress values.
-    progress_percent: ["waiting_final_payment", "waiting_final_delivery", "completed"].includes(project.status)
-      ? 100
-      : Math.max(0, Math.min(100, Number(project.progress_percent) || 0)),
-    brief: (project.brief ?? {}) as Record<string, unknown>,
-    revisions: revisionMap.get(project.id) ?? [],
-  })) as DesignerProject[];
+  const projects = projectRows.map((project) => {
+    const projectRevisions = revisionMap.get(project.id) ?? [];
+    const access = getRevisionAccess(projectRevisions, invoiceMap.get(project.id) ?? [], Boolean(revisionError || invoiceResult.error));
+    return {
+      ...project,
+      progress_percent: ["waiting_final_payment", "waiting_final_delivery", "completed"].includes(project.status)
+        ? 100 : Math.max(0, Math.min(100, Number(project.progress_percent) || 0)),
+      brief: (project.brief ?? {}) as Record<string, unknown>,
+      revisions: projectRevisions,
+      revisionAwaitingClientApproval: access.awaitingApproval,
+      revisionPaymentPending: access.paymentPending,
+    };
+  }) as DesignerProject[];
 
   const configuredDays = settingsResult.data?.work_weekdays;
   const workWeekdays = Array.isArray(configuredDays)
@@ -114,6 +132,6 @@ export async function getDesignerWorkspaceData() {
     team: team as DesignerTeam,
     projects,
     workWeekdays: workWeekdays.length ? workWeekdays : [1, 2, 3, 4, 5],
-    loadError: [projectResult.error?.message, revisionError?.message, settingsResult.error?.message].filter(Boolean).join(" · "),
+    loadError: [projectResult.error?.message, revisionError?.message, invoiceResult.error?.message, settingsResult.error?.message].filter(Boolean).join(" · "),
   };
 }

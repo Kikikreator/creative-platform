@@ -5,7 +5,6 @@ import {
   CalendarDays,
   ClipboardCheck,
   ClipboardList,
-  FileCheck2,
   GraduationCap,
   LayoutDashboard,
   UserRound,
@@ -62,12 +61,6 @@ export const mentorNavigation: MentorNavSection[] = [
         href: "/mentor/tugas",
         icon: ClipboardCheck,
         description: "Nilai dan beri feedback peserta",
-      },
-      {
-        title: "Publikasi Materi",
-        href: "/mentor/publikasi",
-        icon: FileCheck2,
-        description: "Pantau persetujuan Admin",
       },
       {
         title: "Persetujuan Kelulusan",
@@ -143,12 +136,6 @@ export function getMentorPageMeta(pathname: string) {
     return {
       title: "Persetujuan Kelulusan",
       description: "Periksa persyaratan akhir dan setujui kelulusan peserta.",
-    };
-  }
-  if (pathname.startsWith("/mentor/publikasi")) {
-    return {
-      title: "Publikasi Materi",
-      description: "Pantau status pengajuan materi kepada Administrator.",
     };
   }
   if (pathname.startsWith("/mentor/ruang-pengajar")) {

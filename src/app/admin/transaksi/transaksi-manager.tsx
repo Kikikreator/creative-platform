@@ -8,9 +8,7 @@ import {
   ArrowDownToLine,
   BookOpen,
   CalendarDays,
-  CheckCircle2,
   ChevronDown,
-  Clock3,
   CreditCard,
   Eye,
   FileText,
@@ -196,50 +194,6 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 // ======================================================
-// STAT CARD
-// ======================================================
-
-function StatCard({
-  title,
-  value,
-  description,
-  icon: Icon,
-  iconStyle,
-}: {
-  title: string;
-  value: string;
-  description: string;
-  icon: typeof ShoppingBag;
-  iconStyle: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-500">
-            {title}
-          </p>
-
-          <h3 className="mt-3 truncate text-2xl font-bold tracking-tight text-slate-900">
-            {value}
-          </h3>
-
-          <p className="mt-2 text-[11px] text-slate-400">
-            {description}
-          </p>
-        </div>
-
-        <div
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${iconStyle}`}
-        >
-          <Icon size={20} strokeWidth={1.8} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ======================================================
 // MAIN COMPONENT
 // ======================================================
 
@@ -318,36 +272,6 @@ export default function TransaksiManager({
 
     return map;
   }, [initialPayments]);
-
-  // ----------------------------------------------------
-  // STATISTICS
-  // ----------------------------------------------------
-
-  const statistics = useMemo(() => {
-    const totalOrders = initialOrders.length;
-
-    const paidOrders = initialOrders.filter(
-      (order) => order.status === "paid"
-    );
-
-    const waitingOrders = initialOrders.filter(
-      (order) =>
-        order.status === "pending_payment" ||
-        order.status === "waiting_verification"
-    );
-
-    const totalRevenue = paidOrders.reduce(
-      (total, order) => total + Number(order.total || 0),
-      0
-    );
-
-    return {
-      totalOrders,
-      paidCount: paidOrders.length,
-      waitingCount: waitingOrders.length,
-      totalRevenue,
-    };
-  }, [initialOrders]);
 
   // ----------------------------------------------------
   // SEARCH & FILTER
@@ -445,39 +369,7 @@ export default function TransaksiManager({
   // ====================================================
 
   return (
-    <div className="space-y-6">
-      {/* PAGE HEADER */}
-
-      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <div className="mb-2 flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-violet-500" />
-
-            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-violet-700">
-              Finance Management
-            </span>
-          </div>
-
-          <p className="mt-2 max-w-xl text-xs leading-5 text-slate-500">
-            Pantau seluruh pesanan, pembayaran, dan aktivitas
-            transaksi member Kiki Creator Class.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleRefresh}
-          disabled={refreshing}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-violet-800 disabled:opacity-60"
-        >
-          <RefreshCw
-            size={15}
-            className={refreshing ? "animate-spin" : ""}
-          />
-          Perbarui Data
-        </button>
-      </section>
-
+    <div className="space-y-4">
       {/* ERROR */}
 
       {initialError && (
@@ -487,48 +379,12 @@ export default function TransaksiManager({
         </div>
       )}
 
-      {/* STATISTICS */}
-
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Total Pesanan"
-          value={statistics.totalOrders.toLocaleString("id-ID")}
-          description="Seluruh pesanan terdaftar"
-          icon={ShoppingBag}
-          iconStyle="bg-violet-50 text-violet-700"
-        />
-
-        <StatCard
-          title="Total Pendapatan"
-          value={formatMoney(statistics.totalRevenue)}
-          description="Akumulasi pesanan berhasil"
-          icon={Wallet}
-          iconStyle="bg-emerald-50 text-emerald-600"
-        />
-
-        <StatCard
-          title="Menunggu Proses"
-          value={statistics.waitingCount.toLocaleString("id-ID")}
-          description="Menunggu pembayaran atau verifikasi"
-          icon={Clock3}
-          iconStyle="bg-amber-50 text-amber-600"
-        />
-
-        <StatCard
-          title="Transaksi Berhasil"
-          value={statistics.paidCount.toLocaleString("id-ID")}
-          description="Pesanan dengan status paid"
-          icon={CheckCircle2}
-          iconStyle="bg-violet-50 text-cyan-700"
-        />
-      </section>
-
       {/* TRANSACTION TABLE */}
 
       <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
         {/* PANEL HEADER */}
 
-        <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-5 lg:flex-row lg:items-center">
+        <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-5 xl:flex-row xl:items-center">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
               <FileText size={19} />
@@ -545,11 +401,12 @@ export default function TransaksiManager({
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_44px] gap-2 sm:grid-cols-[minmax(0,1fr)_218px_40px] sm:items-center xl:shrink-0 xl:w-[560px]">
+            <div className="relative col-span-2 min-w-0 sm:col-span-1">
               <Search
                 size={15}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-slate-400"
               />
 
               <input
@@ -558,8 +415,10 @@ export default function TransaksiManager({
                 onChange={(event) =>
                   setSearch(event.target.value)
                 }
+                aria-label="Cari invoice, member, atau kelas"
                 placeholder="Cari invoice, member, kelas..."
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-2 focus:ring-violet-100 sm:w-64"
+                className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-xs text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-2 focus:ring-violet-100"
+                style={{ paddingLeft: 40 }}
               />
             </div>
 
@@ -571,7 +430,9 @@ export default function TransaksiManager({
                     event.target.value as OrderStatusFilter
                   )
                 }
-                className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-3 pr-9 text-xs text-slate-700 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 sm:w-48"
+                aria-label="Filter status transaksi"
+                className="h-10 w-full min-w-0 appearance-none rounded-xl border border-slate-200 bg-slate-50 px-3 pr-9 text-xs text-slate-700 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+                style={{ paddingRight: 36 }}
               >
                 <option value="all">Semua Status</option>
                 <option value="pending_payment">
@@ -590,6 +451,17 @@ export default function TransaksiManager({
                 className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              title="Perbarui data"
+              aria-label="Perbarui data transaksi"
+              className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-slate-200 bg-white text-[#260047] transition hover:bg-violet-50 disabled:opacity-60"
+            >
+              <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
+            </button>
           </div>
         </div>
 

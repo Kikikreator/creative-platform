@@ -26,7 +26,7 @@ export default async function AdminInvoicePreviewPage({ params }: PageProps) {
 
   const { data: project, error: projectError } = await context.supabase
     .from("design_orders")
-    .select("id,project_code,customer_name,whatsapp_number,customer_email,business_name,service_name_snapshot,package_name_snapshot,output_summary_snapshot,total_amount,dp_percentage,dp_amount,amount_paid")
+    .select("id,project_code,customer_name,whatsapp_number,customer_email,business_name,service_name_snapshot,package_name_snapshot,output_summary_snapshot,total_amount,base_service_amount,dp_percentage,dp_amount,amount_paid")
     .eq("id", invoice.project_id)
     .maybeSingle();
   if (projectError || !project) notFound();

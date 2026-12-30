@@ -13,6 +13,10 @@ import {
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import {
+  readMaterialWorkspace, writeMaterialWorkspace, sweepUnusedMaterialFiles,
+  useMaterialAutoSync, materialError, isMaterialAccessError, isMaterialConflict, type MaterialAction, type MaterialEdit,
+} from "@/lib/materials/material-workspace";
+import {
   BookOpen,
   Plus,
   Layers3,
@@ -155,15 +159,6 @@ type LessonForm = {
 // ==========================================
 // CONFIGURATION
 // ==========================================
-
-const sectionFields =
-  "id, course_id, title, description, position, created_at";
-
-const lessonFields =
-  "id, section_id, title, content, video_provider, video_url, resource_path, duration_minutes, is_preview, status, position, created_at, updated_at";
-
-const lessonContentFields =
-  "id, lesson_id, title, content_type, body, media_url, resource_path, link_url, link_label, settings, position, status, created_at, updated_at";
 
 /**
  * TikTok's embeddable player needs the numeric video ID.
@@ -451,14 +446,6 @@ function formatFileSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function isStorageObjectPath(value: string | null | undefined) {
-  const clean = value?.trim() ?? "";
-  if (!clean) return false;
-  if (/^https?:\/\//i.test(clean)) return false;
-  if (clean.startsWith("/")) return false;
-  return true;
-}
-
 const NEW_MATERIAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 function isNewMaterial(
@@ -509,6 +496,12 @@ export default function MateriManager({
   });
 
   const loadRequestRef = useRef(0);
+  const revisionRef = useRef("");
+  const [workspaceRevision, setWorkspaceRevision] = useState("");
+  const activeEnrollmentsRef = useRef(0);
+  const sectionEditRef = useRef<MaterialEdit<Section>>({ revision: "", row: null });
+  const lessonEditRef = useRef<MaterialEdit<Lesson>>({ revision: "", row: null });
+  const contentEditRef = useRef<MaterialEdit<LessonContent>>({ revision: "", row: null });
 
   const [sections, setSections] = useState<Section[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -558,103 +551,40 @@ export default function MateriManager({
   const [search, setSearch] = useState("");
 
   // ========================================
-  // SELECTED COURSE
-  // ========================================
-
-  const selectedCourse = courses.find(
-    (course) => course.id === selectedCourseId
-  );
-
-  // ========================================
   // LOAD SECTIONS AND LESSONS
   // ========================================
 
-  const loadContent = useCallback(async (options?: { preserveView?: boolean }) => {
+  const loadContent = useCallback(async (options?: { preserveView?: boolean; silent?: boolean }) => {
     const preserveView = options?.preserveView ?? false;
+    const silent = options?.silent ?? false;
     const requestId = ++loadRequestRef.current;
-
     if (!selectedCourseId) {
-      setSections([]);
-      setLessons([]);
-      setLessonContents([]);
-      setLoading(false);
+      revisionRef.current = ""; setWorkspaceRevision("");
+      activeEnrollmentsRef.current = 0;
+      setSections([]); setLessons([]); setLessonContents([]); setLoading(false);
       return;
     }
-
-    if (!preserveView) setLoading(true);
-    setError("");
-
+    if (!preserveView) { revisionRef.current = ""; setWorkspaceRevision(""); setLoading(true); }
+    if (!silent) setError("");
     try {
-      const { data: sectionData, error: sectionError } = await supabase
-        .from("course_sections")
-        .select(sectionFields)
-        .eq("course_id", selectedCourseId)
-        .order("position", { ascending: true })
-        .order("created_at", { ascending: true });
-
-      if (sectionError) throw sectionError;
-
-      // Abaikan hasil request lama jika pengguna sudah memilih kelas lain.
+      const payload = await readMaterialWorkspace<Section, Lesson, LessonContent>(supabase, selectedCourseId);
       if (requestId !== loadRequestRef.current) return;
-
-      const loadedSections = (sectionData ?? []) as Section[];
-
-      setSections(loadedSections);
-
-      if (loadedSections.length === 0) {
-        setLessons([]);
-        setLessonContents([]);
-        return;
+      if (payload.revision !== revisionRef.current) {
+        // Seluruh tree diganti dalam satu pembacaan yang konsisten.
+        revisionRef.current = payload.revision;
+        setWorkspaceRevision(payload.revision);
+        setSections(payload.sections);
+        setLessons(payload.lessons);
+        setLessonContents(payload.contents);
       }
-
-      const sectionIds = loadedSections.map((section) => section.id);
-
-      const { data: lessonData, error: lessonError } = await supabase
-        .from("lessons")
-        .select(lessonFields)
-        .in("section_id", sectionIds)
-        .order("position", { ascending: true })
-        .order("created_at", { ascending: true });
-
-      if (lessonError) throw lessonError;
-
-      if (requestId !== loadRequestRef.current) return;
-
-      const loadedLessons = (lessonData ?? []) as Lesson[];
-      setLessons(loadedLessons);
-
-      if (loadedLessons.length === 0) {
-        setLessonContents([]);
-        return;
-      }
-
-      const lessonIds = loadedLessons.map((lesson) => lesson.id);
-
-      const { data: contentData, error: contentError } = await supabase
-        .from("lesson_contents")
-        .select(lessonContentFields)
-        .in("lesson_id", lessonIds)
-        .order("position", { ascending: true })
-        .order("created_at", { ascending: true });
-
-      if (contentError) throw contentError;
-
-      if (requestId !== loadRequestRef.current) return;
-
-      setLessonContents((contentData ?? []) as LessonContent[]);
+      activeEnrollmentsRef.current = Number(payload.active_enrollments ?? 0);
+      void sweepUnusedMaterialFiles(supabase, selectedCourseId);
     } catch (err) {
       if (requestId !== loadRequestRef.current) return;
-
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal memuat materi pembelajaran."
-      );
-
-      if (!preserveView) {
-        setSections([]);
-        setLessons([]);
-        setLessonContents([]);
+      if (!silent || isMaterialAccessError(err)) setError(materialError(err, "Gagal memuat materi pembelajaran."));
+      if (!preserveView || isMaterialAccessError(err)) {
+        revisionRef.current = ""; setWorkspaceRevision("");
+        setSections([]); setLessons([]); setLessonContents([]);
       }
     } finally {
       if (requestId === loadRequestRef.current) {
@@ -666,12 +596,31 @@ export default function MateriManager({
 
   useEffect(() => {
     void loadContent();
-
-    return () => {
-      // Membatalkan hak request sebelumnya untuk memperbarui state.
-      loadRequestRef.current += 1;
-    };
+    return () => { loadRequestRef.current += 1; };
   }, [loadContent]);
+
+  useMaterialAutoSync(selectedCourseId,
+    loading || saving || contentSaving || Boolean(deletingId) || sectionModal || lessonModal || contentEditorOpen
+       || reorderingSections || reorderingLessons || reorderingContent,
+    () => loadContent({ preserveView: true, silent: true }));
+
+  async function writeMaterial(action: MaterialAction, data: object, row: object | null, revision: string) {
+    try {
+      await writeMaterialWorkspace(supabase, selectedCourseId, action, data, row, revision);
+    } catch (err) {
+      if (isMaterialConflict(err)) await loadContent({ preserveView: true, silent: true });
+      throw err;
+    }
+  }
+
+  async function confirmNewPublication() {
+    return confirmDialog({
+      title: "Publikasikan Materi Inti?",
+      message: "Materi inti baru menambah persyaratan belajar peserta aktif. Sistem akan melindungi peserta yang telah menyelesaikan materi dan belum menerima sertifikat. Lanjutkan publikasi?",
+      confirmLabel: "Publikasikan",
+      variant: "primary",
+    });
+  }
 
   useEffect(() => {
     if (!openSectionMenuId) return;
@@ -720,8 +669,6 @@ export default function MateriManager({
   const stats = useMemo(() => ({
     sections: sections.length,
     lessons: lessons.length,
-    published: lessons.filter((l) => l.status === "published").length,
-    previews: lessons.filter((l) => l.is_preview).length,
     miniContents: lessonContents.length,
   }), [sections, lessons, lessonContents]);
 
@@ -755,6 +702,7 @@ export default function MateriManager({
   // ========================================
 
   function openCreateSection() {
+    sectionEditRef.current = { revision: workspaceRevision, row: null };
     setEditingSectionId(null);
     setSectionForm(emptySection);
     setError("");
@@ -762,6 +710,7 @@ export default function MateriManager({
   }
 
   function openEditSection(section: Section) {
+    sectionEditRef.current = { revision: workspaceRevision, row: sections.find((item) => item.id === section.id) ?? section };
     setEditingSectionId(section.id);
 
     setSectionForm({
@@ -805,41 +754,14 @@ export default function MateriManager({
     setSuccess("");
 
     try {
-      const oldSection = sections.find(
-        (section) => section.id === editingSectionId
-      );
-
-      const position = oldSection
-        ? oldSection.position
-        : Math.max(-1, ...sections.map((s) => s.position)) + 1;
-
-      const payload = {
+      const snapshot = sectionEditRef.current;
+      await writeMaterial("save_section", {
+        id: editingSectionId ?? createEntityId(),
+        course_id: selectedCourseId,
         title,
         description: sectionForm.description.trim() || null,
-        position,
-      };
-
-      if (editingSectionId) {
-        const { error: dbError } = await supabase
-          .from("course_sections")
-          .update(payload)
-          .eq("id", editingSectionId);
-
-        if (dbError) throw dbError;
-
-        setSuccess("Bab berhasil diperbarui.");
-      } else {
-        const { error: dbError } = await supabase
-          .from("course_sections")
-          .insert({
-            ...payload,
-            course_id: selectedCourseId,
-          });
-
-        if (dbError) throw dbError;
-
-        setSuccess("Bab baru berhasil ditambahkan.");
-      }
+      }, snapshot.row, snapshot.revision);
+      setSuccess(editingSectionId ? "Bab berhasil diperbarui." : "Bab baru berhasil ditambahkan.");
 
       setSectionModal(false);
       setEditingSectionId(null);
@@ -848,9 +770,7 @@ export default function MateriManager({
       await loadContent({ preserveView: true });
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal menyimpan bab."
+        materialError(err, "Gagal menyimpan bab.")
       );
     } finally {
       setSaving(false);
@@ -862,9 +782,11 @@ export default function MateriManager({
   // ========================================
 
   async function handleDeleteSection(section: Section) {
+    const revision = workspaceRevision;
+    const row = sections.find((item) => item.id === section.id) ?? section;
     const confirmed = await confirmDialog({
       title: "Hapus Bab?",
-      message: `Hapus bab "${section.title}"?\n\nTindakan ini tidak dapat dibatalkan. Materi di dalam bab dapat ikut terhapus sesuai aturan relasi database.`,
+      message: `Hapus bab "${section.title}"?\n\nTindakan ini tidak dapat dibatalkan. Bab beserta materi di dalamnya dihapus jika tidak terhubung dengan tugas atau progres peserta.`,
       confirmLabel: "Ya, hapus Bab",
       variant: "danger",
     });
@@ -876,20 +798,13 @@ export default function MateriManager({
     setSuccess("");
 
     try {
-      const { error: dbError } = await supabase
-        .from("course_sections")
-        .delete()
-        .eq("id", section.id);
-
-      if (dbError) throw dbError;
+      await writeMaterial("delete_section", { id: section.id }, row, revision);
 
       setSuccess("Bab berhasil dihapus.");
       await loadContent({ preserveView: true });
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal menghapus bab."
+        materialError(err, "Gagal menghapus bab.")
       );
     } finally {
       setDeletingId(null);
@@ -901,6 +816,7 @@ export default function MateriManager({
   // ========================================
 
   function openCreateLesson(sectionId: string) {
+    lessonEditRef.current = { revision: workspaceRevision, row: null };
     setActiveSectionId(sectionId);
     setEditingLessonId(null);
     setLessonForm(emptyLesson);
@@ -911,6 +827,7 @@ export default function MateriManager({
   }
 
   function openEditLesson(lesson: Lesson) {
+    lessonEditRef.current = { revision: workspaceRevision, row: lesson };
     setActiveSectionId(lesson.section_id);
     setEditingLessonId(lesson.id);
 
@@ -972,7 +889,7 @@ export default function MateriManager({
       setError("Durasi harus berupa angka bulat 0 atau lebih.");
       return;
     }
-    const existingLesson = lessons.find((lesson) => lesson.id === editingLessonId);
+    const existingLesson = lessonEditRef.current.row;
     const existingLessonKind = getLessonContentKind(existingLesson?.video_provider);
     if (contentType === "pdf" && !selectedLessonPdf && !(existingLessonKind === "pdf" && existingLesson?.resource_path)) {
       setError("Pilih file PDF terlebih dahulu.");
@@ -994,15 +911,15 @@ export default function MateriManager({
       return;
     }
 
+    const requiresConfirmation = lessonForm.status === "published" && existingLesson?.status !== "published" && activeEnrollmentsRef.current > 0;
+    if (requiresConfirmation && !(await confirmNewPublication())) return;
     setSaving(true);
     setError("");
     setSuccess("");
 
-    let newlyUploadedPath: string | null = null;
-    let databaseSaved = false;
-
     try {
-      const oldLesson = lessons.find((lesson) => lesson.id === editingLessonId);
+      const snapshot = lessonEditRef.current;
+      const oldLesson = snapshot.row;
       const lessonId = editingLessonId ?? createEntityId();
       const sectionLessons = lessons.filter((lesson) => lesson.section_id === activeSectionId);
       const position = oldLesson
@@ -1016,7 +933,7 @@ export default function MateriManager({
         if (selectedLessonPdf) {
           const safeName = sanitizeStorageFileName(selectedLessonPdf.name);
           const uniqueId = createEntityId();
-          newlyUploadedPath = `courses/${selectedCourseId}/lessons/${lessonId}/${uniqueId}-${safeName}`;
+          const newlyUploadedPath = `courses/${selectedCourseId}/lessons/${lessonId}/${uniqueId}-${safeName}`;
           const { error: uploadError } = await supabase.storage
             .from(LEARNING_RESOURCE_BUCKET)
             .upload(newlyUploadedPath, selectedLessonPdf, {
@@ -1047,35 +964,9 @@ export default function MateriManager({
         updated_at: new Date().toISOString(),
       };
 
-      if (editingLessonId) {
-        const { error: dbError } = await supabase
-          .from("lessons")
-          .update(payload)
-          .eq("id", editingLessonId);
-        if (dbError) throw dbError;
-      } else {
-        const { error: dbError } = await supabase
-          .from("lessons")
-          .insert(payload);
-        if (dbError) throw dbError;
-      }
-
-      databaseSaved = true;
-
-      let successMessage = editingLessonId
-        ? "Materi berhasil diperbarui."
-        : "Materi baru berhasil ditambahkan.";
-      if (
-        oldLesson?.resource_path &&
-        oldLesson.resource_path !== nextResourcePath &&
-        isStorageObjectPath(oldLesson.resource_path)
-      ) {
-        const { error: removeError } = await supabase.storage
-          .from(LEARNING_RESOURCE_BUCKET)
-          .remove([oldLesson.resource_path]);
-        if (removeError) successMessage += " File lama belum berhasil dibersihkan dari Storage.";
-      }
-      setSuccess(successMessage);
+      await writeMaterial("save_lesson",
+        { ...payload, confirm_curriculum_change: requiresConfirmation }, snapshot.row, snapshot.revision);
+      setSuccess(editingLessonId ? "Materi berhasil diperbarui." : "Materi baru berhasil ditambahkan.");
       setLessonModal(false);
       setEditingLessonId(null);
       setLessonForm(emptyLesson);
@@ -1083,10 +974,7 @@ export default function MateriManager({
       setExistingLessonPdfName("");
       await loadContent({ preserveView: true });
     } catch (err) {
-      if (newlyUploadedPath && !databaseSaved) {
-        await supabase.storage.from(LEARNING_RESOURCE_BUCKET).remove([newlyUploadedPath]);
-      }
-      setError(err instanceof Error ? err.message : "Gagal menyimpan materi.");
+      setError(materialError(err, "Gagal menyimpan materi."));
     } finally {
       setSaving(false);
     }
@@ -1097,6 +985,7 @@ export default function MateriManager({
   // ========================================
 
   async function handleDeleteLesson(lesson: Lesson) {
+    const revision = workspaceRevision;
     const confirmed = await confirmDialog({
       title: "Hapus Materi Inti?",
       message: `Hapus materi "${lesson.title}"?`,
@@ -1111,31 +1000,12 @@ export default function MateriManager({
     setSuccess("");
 
     try {
-      const { error: dbError } = await supabase
-        .from("lessons")
-        .delete()
-        .eq("id", lesson.id);
-
-      if (dbError) throw dbError;
-
-      if (lesson.resource_path && isStorageObjectPath(lesson.resource_path)) {
-        const { error: storageError } = await supabase.storage
-          .from(LEARNING_RESOURCE_BUCKET)
-          .remove([lesson.resource_path]);
-        if (storageError) {
-          setSuccess("Materi berhasil dihapus, tetapi file lama belum berhasil dibersihkan dari Storage.");
-        } else {
-          setSuccess("Materi berhasil dihapus.");
-        }
-      } else {
-        setSuccess("Materi berhasil dihapus.");
-      }
+      await writeMaterial("delete_lesson", { id: lesson.id }, lesson, revision);
+      setSuccess("Materi berhasil dihapus.");
       await loadContent({ preserveView: true });
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal menghapus materi."
+        materialError(err, "Gagal menghapus materi.")
       );
     } finally {
       setDeletingId(null);
@@ -1164,6 +1034,11 @@ export default function MateriManager({
   }
 
   function openCreateContent() {
+    if (!lessons.some((lesson) => lesson.id === activeLessonId)) {
+      setContentError("Materi inti sudah dihapus. Tutup jendela ini dan pilih materi lain.");
+      return;
+    }
+    contentEditRef.current = { revision: workspaceRevision, row: null };
     setEditingContentId(null);
     setContentForm(emptyContent);
     setSelectedContentFile(null);
@@ -1173,6 +1048,7 @@ export default function MateriManager({
   }
 
   function openEditContent(item: LessonContent) {
+    contentEditRef.current = { revision: workspaceRevision, row: item };
     setEditingContentId(item.id);
     setContentForm({
       title: item.title,
@@ -1287,13 +1163,9 @@ export default function MateriManager({
     setError("");
     setSuccess("");
 
-    let newlyUploadedPath: string | null = null;
-    let databaseSaved = false;
-
     try {
-      const oldItem = lessonContents.find(
-        (item) => item.id === editingContentId
-      );
+      const snapshot = contentEditRef.current;
+      const oldItem = snapshot.row;
 
       const position = oldItem
         ? oldItem.position
@@ -1308,7 +1180,7 @@ export default function MateriManager({
             ? crypto.randomUUID()
             : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
-        newlyUploadedPath =
+        const newlyUploadedPath =
           `courses/${selectedCourseId}/lessons/${activeLessonId}/` +
           `${uniqueId}-${safeFileName}`;
 
@@ -1355,6 +1227,7 @@ export default function MateriManager({
       };
 
       const payload = {
+        id: editingContentId ?? createEntityId(),
         lesson_id: activeLessonId,
         title,
         content_type: contentForm.content_type,
@@ -1366,45 +1239,9 @@ export default function MateriManager({
         settings: nextSettings,
         position,
         status: contentForm.status,
-        updated_at: new Date().toISOString(),
       };
-
-      if (editingContentId) {
-        const { error: dbError } = await supabase
-          .from("lesson_contents")
-          .update(payload)
-          .eq("id", editingContentId);
-
-        if (dbError) throw dbError;
-      } else {
-        const { error: dbError } = await supabase
-          .from("lesson_contents")
-          .insert(payload);
-
-        if (dbError) throw dbError;
-      }
-
-      databaseSaved = true;
-
-      let successMessage = editingContentId
-        ? "Mini materi berhasil diperbarui."
-        : "Mini materi berhasil ditambahkan.";
-
-      if (
-        oldItem?.resource_path &&
-        oldItem.resource_path !== nextResourcePath &&
-        isStorageObjectPath(oldItem.resource_path)
-      ) {
-        const { error: removeOldError } = await supabase.storage
-          .from(LEARNING_RESOURCE_BUCKET)
-          .remove([oldItem.resource_path as string]);
-
-        if (removeOldError) {
-          successMessage += " File lama belum berhasil dibersihkan dari Storage.";
-        }
-      }
-
-      setSuccess(successMessage);
+      await writeMaterial("save_content", payload, snapshot.row, snapshot.revision);
+      setSuccess(editingContentId ? "Mini materi berhasil diperbarui." : "Mini materi berhasil ditambahkan.");
       setEditingContentId(null);
       setContentForm(emptyContent);
       setSelectedContentFile(null);
@@ -1413,16 +1250,8 @@ export default function MateriManager({
 
       await loadContent({ preserveView: true });
     } catch (err) {
-      if (newlyUploadedPath && !databaseSaved) {
-        await supabase.storage
-          .from(LEARNING_RESOURCE_BUCKET)
-          .remove([newlyUploadedPath]);
-      }
-
       setContentError(
-        err instanceof Error
-          ? err.message
-          : "Gagal menyimpan mini materi."
+        materialError(err, "Gagal menyimpan mini materi.")
       );
     } finally {
       setContentSaving(false);
@@ -1430,6 +1259,7 @@ export default function MateriManager({
   }
 
   async function handleDeleteContent(item: LessonContent) {
+    const revision = workspaceRevision;
     const confirmed = await confirmDialog({
       title: "Hapus Mini Materi?",
       message: `Hapus mini materi "${item.title}"?\n\nTindakan ini tidak dapat dibatalkan.`,
@@ -1443,32 +1273,12 @@ export default function MateriManager({
     setContentError("");
 
     try {
-      const { error: dbError } = await supabase
-        .from("lesson_contents")
-        .delete()
-        .eq("id", item.id);
-
-      if (dbError) throw dbError;
-
-      let successMessage = "Mini materi berhasil dihapus.";
-
-      if (isStorageObjectPath(item.resource_path)) {
-        const { error: removeError } = await supabase.storage
-          .from(LEARNING_RESOURCE_BUCKET)
-          .remove([item.resource_path as string]);
-
-        if (removeError) {
-          successMessage += " File di Storage belum berhasil dihapus.";
-        }
-      }
-
-      setSuccess(successMessage);
+      await writeMaterial("delete_content", { id: item.id }, item, revision);
+      setSuccess("Mini materi berhasil dihapus.");
       await loadContent({ preserveView: true });
     } catch (err) {
       setContentError(
-        err instanceof Error
-          ? err.message
-          : "Gagal menghapus mini materi."
+        materialError(err, "Gagal menghapus mini materi.")
       );
     } finally {
       setContentSaving(false);
@@ -1476,6 +1286,7 @@ export default function MateriManager({
   }
 
   async function reorderSections(sourceId: string, targetId: string) {
+    const revision = workspaceRevision;
     if (sourceId === targetId || reorderingSections || search.trim()) return;
 
     const items = [...sections].sort(
@@ -1497,42 +1308,12 @@ export default function MateriManager({
     setSuccess("");
 
     try {
-      // Pindahkan posisi lama sementara agar tidak bentrok dengan unique constraint.
-      const temporaryOffset =
-        Math.max(-1, ...items.map((section) => section.position)) +
-        items.length +
-        1;
-
-      for (let index = 0; index < reordered.length; index += 1) {
-        const { error: dbError } = await supabase
-          .from("course_sections")
-          .update({ position: temporaryOffset + index })
-          .eq("id", reordered[index].id)
-          .eq("course_id", selectedCourseId);
-        if (dbError) throw dbError;
-      }
-
-      for (let index = 0; index < reordered.length; index += 1) {
-        const { error: dbError } = await supabase
-          .from("course_sections")
-          .update({ position: index })
-          .eq("id", reordered[index].id)
-          .eq("course_id", selectedCourseId);
-        if (dbError) throw dbError;
-      }
-
+      await writeMaterial("reorder_sections",
+        { id: selectedCourseId, ordered_ids: reordered.map((item) => item.id) }, null, revision);
       await loadContent({ preserveView: true });
       setSuccess("Urutan Bab berhasil diperbarui.");
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Gagal mengubah urutan Bab.";
-      // Pulihkan posisi sebelumnya jika salah satu pembaruan urutan gagal.
-      await Promise.all(items.map((section) =>
-        supabase
-          .from("course_sections")
-          .update({ position: section.position })
-          .eq("id", section.id)
-          .eq("course_id", selectedCourseId)
-      )).catch(() => undefined);
+      const message = materialError(err, "Gagal mengubah urutan Bab.");
       await loadContent({ preserveView: true });
       setError(message);
     } finally {
@@ -1557,6 +1338,7 @@ export default function MateriManager({
     sourceId: string,
     targetId: string
   ) {
+    const revision = workspaceRevision;
     if (sourceId === targetId || reorderingLessons) return;
 
     const items = lessons
@@ -1582,47 +1364,12 @@ export default function MateriManager({
     setSuccess("");
 
     try {
-      // Tahap sementara mencegah benturan jika database memakai unique
-      // constraint pada kombinasi section_id dan position.
-      const temporaryOffset =
-        Math.max(0, ...items.map((lesson) => lesson.position)) +
-        items.length +
-        1;
-
-      for (let index = 0; index < reordered.length; index += 1) {
-        const lesson = reordered[index];
-
-        const { error: dbError } = await supabase
-          .from("lessons")
-          .update({ position: temporaryOffset + index })
-          .eq("id", lesson.id)
-          .eq("section_id", sectionId);
-
-        if (dbError) throw dbError;
-      }
-
-      // Setelah semua posisi lama dipindahkan, tetapkan urutan baru 0, 1, 2, ...
-      for (let index = 0; index < reordered.length; index += 1) {
-        const lesson = reordered[index];
-
-        const { error: dbError } = await supabase
-          .from("lessons")
-          .update({
-            position: index,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", lesson.id)
-          .eq("section_id", sectionId);
-
-        if (dbError) throw dbError;
-      }
-
+      await writeMaterial("reorder_lessons",
+        { id: sectionId, ordered_ids: reordered.map((item) => item.id) }, null, revision);
       await loadContent({ preserveView: true });
       setSuccess("Urutan materi dalam bab berhasil diperbarui.");
     } catch (err) {
-      const message = err instanceof Error
-        ? err.message
-        : "Gagal mengubah urutan materi dalam bab.";
+      const message = materialError(err, "Gagal mengubah urutan materi dalam bab.");
       await loadContent({ preserveView: true });
       setError(message);
     } finally {
@@ -1657,6 +1404,7 @@ export default function MateriManager({
     sourceId: string,
     targetId: string
   ) {
+    const revision = workspaceRevision;
     if (sourceId === targetId || reorderingContent) return;
 
     const items = lessonContents
@@ -1676,27 +1424,13 @@ export default function MateriManager({
     setContentError("");
 
     try {
-      for (let index = 0; index < reordered.length; index += 1) {
-        const item = reordered[index];
-
-        const { error: dbError } = await supabase
-          .from("lesson_contents")
-          .update({
-            position: index,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", item.id);
-
-        if (dbError) throw dbError;
-      }
-
+      await writeMaterial("reorder_contents",
+        { id: lessonId, ordered_ids: reordered.map((item) => item.id) }, null, revision);
       await loadContent({ preserveView: true });
       setSuccess("Urutan mini materi berhasil diperbarui.");
     } catch (err) {
       setContentError(
-        err instanceof Error
-          ? err.message
-          : "Gagal mengubah urutan mini materi."
+        materialError(err, "Gagal mengubah urutan mini materi.")
       );
       await loadContent({ preserveView: true });
     } finally {
@@ -1721,104 +1455,6 @@ export default function MateriManager({
 
   return (
     <div className="space-y-7 text-[#1B1730]">
-      {/* PAGE HEADING */}
-      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        
-      </section>
-
-      {/* COURSE SELECTOR */}
-      <section className="rounded-[22px] bg-white p-5 shadow-[0_4px_24px_rgba(15,45,40,0.045)] sm:p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6D28D9]">
-                Pilih Program
-              </p>
-
-              <h3 className="mt-1 text-[15px] font-semibold text-[#1B1730]">
-                Kelas Pembelajaran
-              </h3>
-
-              <p className="mt-1 text-[11px] text-[#9D97B4]">
-                Pilih kelas yang ingin dikelola materinya.
-              </p>
-            </div>
-
-            <div className="relative w-full sm:max-w-md">
-
-              <BookOpen
-                size={18}
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-violet-700"
-              />
-
-              <select
-                value={selectedCourseId}
-                onChange={(e) => {
-                  setSelectedCourseId(e.target.value);
-                  setSections([]);
-                  setLessons([]);
-                  setLessonContents([]);
-                  setSearch("");
-                  setLoading(true);
-                  setSuccess("");
-                  setError("");
-                }}
-                disabled={courses.length === 0}
-                className="h-11 w-full appearance-none rounded-xl border-0 bg-[#F7F6FC] py-0 text-[12px] font-medium text-[#6C6280] outline-none transition focus:bg-white focus:ring-2 focus:ring-[#8B5CF6]/25"
-                style={{ paddingLeft: "3.25rem", paddingRight: "3rem" }}
-              >
-                {courses.length === 0 ? (
-                  <option value="">Belum ada kelas</option>
-                ) : (
-                  courses.map((course) => (
-                    <option key={course.id} value={course.id}>
-                      {course.title}
-                    </option>
-                  ))
-                )}
-              </select>
-
-              <ChevronDown
-                size={17}
-                className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-
-            </div>
-
-          </div>
-
-          {selectedCourse && (
-            <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#F7F5FB] pt-4">
-
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Kelas terpilih
-                </p>
-
-                <p className="mt-1 truncate text-[13px] font-semibold text-[#6D28D9]">
-                  {selectedCourse.title}
-                </p>
-              </div>
-
-              <span className={`shrink-0 rounded-full px-3 py-1.5 text-[10px] font-bold ${
-                selectedCourse.status === "published"
-                  ? "bg-violet-50 text-violet-700"
-                  : selectedCourse.status === "archived"
-                    ? "bg-slate-100 text-slate-600"
-                    : "bg-amber-50 text-amber-700"
-              }`}>
-                {selectedCourse.status === "published"
-                  ? "Dipublikasikan"
-                  : selectedCourse.status === "archived"
-                    ? "Diarsipkan"
-                    : "Draft"}
-              </span>
-
-            </div>
-          )}
-
-        </section>
-
         {/* NOTIFICATIONS */}
 
         {error && !sectionModal && !lessonModal && (
@@ -1841,79 +1477,13 @@ export default function MateriManager({
           </div>
         )}
 
-        {/* STATISTICS */}
-
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-
-          {[
-            {
-              title: "Total Bab",
-              value: stats.sections,
-              icon: Layers3,
-              style: "bg-violet-50 text-violet-700",
-            },
-            {
-              title: "Total Materi",
-              value: stats.lessons,
-              icon: BookOpen,
-              style: "bg-emerald-50 text-emerald-700",
-            },
-            {
-              title: "Dipublikasikan",
-              value: stats.published,
-              icon: Eye,
-              style: "bg-green-50 text-green-700",
-            },
-            {
-              title: "Materi Preview",
-              value: stats.previews,
-              icon: PlayCircle,
-              style: "bg-amber-50 text-amber-700",
-            },
-            {
-              title: "Mini Materi",
-              value: stats.miniContents,
-              icon: ListPlus,
-              style: "bg-violet-50 text-cyan-700",
-            },
-          ].map((item) => {
-            const Icon = item.icon;
-
-            return (
-              <div
-                key={item.title}
-                className="rounded-[20px] bg-white p-5 shadow-[0_4px_24px_rgba(15,45,40,0.045)]"
-              >
-                <div className="flex items-center justify-between gap-2">
-
-                  <div>
-                    <p className="text-[12px] font-medium text-[#817A97]">
-                      {item.title}
-                    </p>
-
-                    <p className="mt-3 text-[30px] font-semibold leading-none tracking-tight text-[#1B1730]">
-                      {item.value}
-                    </p>
-                  </div>
-
-                  <div className={`rounded-xl p-3 ${item.style}`}>
-                    <Icon size={22} />
-                  </div>
-
-                </div>
-              </div>
-            );
-          })}
-
-        </section>
-
         {/* SECTION MANAGEMENT */}
 
-        <section className="overflow-hidden rounded-[22px] bg-white shadow-[0_4px_24px_rgba(15,45,40,0.045)]">
+        <section id="materi-structure-panel" className="overflow-hidden rounded-[22px] bg-white shadow-[0_4px_24px_rgba(15,45,40,0.045)]">
 
-          <div className="flex flex-col justify-between gap-4 border-b border-[#F7F5FB] p-5 sm:flex-row sm:items-center sm:p-6">
+          <div id="materi-structure-header" className="border-b border-[#F7F5FB] p-5 sm:p-6">
 
-            <div className="flex items-center gap-3">
+            <div className="materi-structure-title flex items-center gap-3">
 
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
                 <Layers3 size={22} />
@@ -1931,30 +1501,200 @@ export default function MateriManager({
 
             </div>
 
-            <div className="flex flex-col gap-3 sm:flex-row">
+            <style>{`
+              /* Keep all three controls in one grid row, independently of Tailwind's
+                 generated responsive utilities and the shared admin stylesheet. */
+              #materi-structure-panel {
+                container-type: inline-size;
+                container-name: materi-structure;
+              }
+              #materi-structure-header {
+                display: flex !important;
+                flex-flow: row wrap !important;
+                align-items: center !important;
+                justify-content: space-between;
+                gap: 16px;
+              }
+              #materi-structure-header .materi-structure-title {
+                flex: 1 0 250px;
+                min-width: 0;
+              }
+              #materi-list-toolbar {
+                display: grid !important;
+                grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr) max-content;
+                align-items: center !important;
+                gap: 12px;
+                flex: 0 1 640px;
+                width: 100%;
+                min-width: 0;
+                max-width: 100%;
+                margin-left: auto;
+              }
+              #materi-list-toolbar .materi-toolbar-field {
+                position: relative;
+                width: 100%;
+                min-width: 0;
+              }
+              #materi-list-toolbar .materi-toolbar-control {
+                box-sizing: border-box;
+                height: 40px !important;
+                min-height: 40px !important;
+                max-height: 40px !important;
+                width: 100% !important;
+                min-width: 0 !important;
+                font-family: inherit !important;
+                font-size: 14px !important;
+                line-height: 20px !important;
+                border-radius: 8px !important;
+                padding-block: 0 !important;
+                margin: 0;
+              }
+              #materi-list-toolbar input.materi-toolbar-control,
+              #materi-list-toolbar select.materi-toolbar-control {
+                display: block !important;
+                padding-left: 42px !important;
+                padding-right: 12px !important;
+                font-weight: 400 !important;
+              }
+              #materi-list-toolbar select.materi-toolbar-control {
+                appearance: none !important;
+                -webkit-appearance: none !important;
+                padding-right: 36px !important;
+                white-space: nowrap;
+                text-overflow: ellipsis;
+                overflow: hidden;
+              }
+              #materi-list-toolbar .materi-toolbar-leading,
+              #materi-list-toolbar .materi-toolbar-chevron {
+                position: absolute !important;
+                top: 50% !important;
+                transform: translateY(-50%) !important;
+                z-index: 1;
+                pointer-events: none;
+              }
+              #materi-list-toolbar .materi-toolbar-leading {
+                left: 14px !important;
+                right: auto !important;
+              }
+              #materi-list-toolbar .materi-toolbar-chevron {
+                right: 14px !important;
+                left: auto !important;
+              }
+              #materi-list-toolbar button.materi-toolbar-control {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 8px;
+                white-space: nowrap !important;
+                padding-inline: 16px !important;
+                font-weight: 600 !important;
+              }
+              #materi-list-toolbar input::placeholder {
+                font-size: inherit !important;
+                line-height: inherit;
+              }
+              #materi-list-toolbar button.materi-toolbar-control:hover {
+                transform: none;
+              }
+              /* Only stack when the card itself is too narrow for usable controls. */
+              @container materi-structure (max-width: 580px) {
+                #materi-structure-header .materi-structure-title {
+                  flex-basis: 100%;
+                }
+                #materi-list-toolbar {
+                  grid-template-columns: minmax(0, 1fr);
+                  flex-basis: 100%;
+                }
+              }
+              @media (max-width: 640px), (any-pointer: coarse) {
+                #materi-list-toolbar .materi-toolbar-control {
+                  height: 44px !important;
+                  min-height: 44px !important;
+                  max-height: 44px !important;
+                }
+              }
+              @media (any-pointer: coarse) {
+                #materi-list-toolbar .materi-toolbar-control {
+                  font-size: 16px !important;
+                  line-height: 22px !important;
+                }
+              }
+            `}</style>
 
-              <div className="relative">
+            <div id="materi-list-toolbar">
+
+              <div className="materi-toolbar-field">
 
                 <Search
                   size={17}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                  className="materi-toolbar-leading text-slate-400"
                 />
 
                 <input
+                  type="search"
+                  aria-label="Cari bab atau materi"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Cari bab atau materi..."
-                  className="h-11 w-full rounded-xl border-0 bg-[#F7F6FC] py-0 pl-10 pr-4 text-[12px] text-[#1B1730] outline-none transition placeholder:text-[#AAA5B8] focus:bg-white focus:ring-2 focus:ring-[#8B5CF6]/25 sm:w-64"
+                  className="materi-toolbar-control block h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white text-sm text-[#1B1730] outline-none transition placeholder:text-[#AAA5B8] focus:border-violet-500 focus:ring-2 focus:ring-[#8B5CF6]/25"
+                />
+
+              </div>
+
+              <div className="materi-toolbar-field">
+
+                <BookOpen
+                  size={17}
+                  aria-hidden="true"
+                  className="materi-toolbar-leading text-violet-700"
+                />
+
+                <select
+                  aria-label="Pilih kelas"
+                  value={selectedCourseId}
+                  onChange={(e) => {
+                    ++loadRequestRef.current;
+                    revisionRef.current = ""; setWorkspaceRevision("");
+                    activeEnrollmentsRef.current = 0;
+                    setSelectedCourseId(e.target.value);
+                    setSections([]);
+                    setLessons([]);
+                    setLessonContents([]);
+                    setSearch("");
+                    setLoading(true);
+                    setSuccess("");
+                    setError("");
+                  }}
+                  disabled={courses.length === 0 || loading || saving || contentSaving || Boolean(deletingId) || sectionModal || lessonModal || contentModal || reorderingSections || reorderingLessons || reorderingContent}
+                  className="materi-toolbar-control block h-10 w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl border border-slate-200 bg-white text-sm text-[#1B1730] outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-[#8B5CF6]/25 disabled:cursor-not-allowed"
+                >
+                  {courses.length === 0 ? (
+                    <option value="">Belum ada kelas</option>
+                  ) : (
+                    courses.map((course) => (
+                      <option key={course.id} value={course.id}>
+                        {course.title}
+                      </option>
+                    ))
+                  )}
+                </select>
+
+                <ChevronDown
+                  size={17}
+                  aria-hidden="true"
+                  className="materi-toolbar-chevron text-slate-400"
                 />
 
               </div>
 
               <button
+                type="button"
                 onClick={openCreateSection}
                 disabled={!selectedCourseId}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#6D28D9] px-4 text-[12px] font-semibold text-white transition hover:bg-[#5B21B6] disabled:opacity-50"
+                className="materi-toolbar-control app-primary-button disabled:opacity-50"
               >
-                <Plus size={18} />
+                <Plus size={17} aria-hidden="true" className="shrink-0" />
                 Tambah Bab
               </button>
 
@@ -2465,11 +2205,6 @@ export default function MateriManager({
 
             <span>
               {stats.sections} bab · {stats.lessons} materi · {stats.miniContents} mini materi
-            </span>
-
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 size={14} className="text-violet-600" />
-              Data tersimpan di Supabase
             </span>
 
           </div>
