@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import AdminShell from "@/components/admin/admin-shell";
 import { getPrimaryRole, normalizeRoles } from "@/lib/auth/roles";
+import { hasDesignAdminAccess } from "@/lib/jasa-desain/admin-access";
 
 type AdminLayoutProps = {
   children: ReactNode;
@@ -83,8 +84,12 @@ async function AdminContent({ children }: AdminContentProps) {
     user.email?.split("@")[0] ||
     "Administrator";
 
+  // The optional workspace switch must not break the Kelas Desain dashboard.
+  const canAccessDesignAdmin = await hasDesignAdminAccess(supabase, user.id).catch(() => false);
+
   return (
     <AdminShell
+      canAccessDesignAdmin={canAccessDesignAdmin}
       user={{
         id: user.id,
         name: displayName,

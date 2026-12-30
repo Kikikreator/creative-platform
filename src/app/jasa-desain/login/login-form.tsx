@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound, Palette, ShieldCheck } from "lucide-react";
 import styles from "./login.module.css";
+import { designAdminDestination } from "@/lib/jasa-desain/admin-destination";
 
 type Props = { nextPath: string; reason: string };
 
@@ -76,7 +77,7 @@ export default function DesignLoginForm({ nextPath, reason }: Props) {
             <span className={styles.icon}><Palette size={20} /></span>
             <span className={styles.eyebrow}>JASA DESAIN</span>
             <h2>Masuk ke ruang kerja</h2>
-            <p>Masuk menggunakan username dan password dari admin. Email tetap digunakan untuk pemulihan akun.</p>
+            <p>Desainer masuk menggunakan username atau email dan password dari admin.</p>
           </div>
 
           {reason === "role-check-failed" && <div className={styles.notice}>Hak akses tidak dapat diverifikasi. Silakan masuk kembali.</div>}
@@ -97,7 +98,7 @@ export default function DesignLoginForm({ nextPath, reason }: Props) {
             </label>
             <button className={styles.submit} type="submit" disabled={busy}>{busy ? "Memeriksa akun..." : "Masuk ke Jasa Desain"}<ArrowRight size={17} /></button>
           </form>
-          <div className={styles.footer}><span>Akun dibuat oleh admin Kiki Kreator.</span><Link href="/jasa-desain">Kembali ke halaman jasa desain</Link></div>
+          <div className={styles.footer}><Link href={`/login?next=${encodeURIComponent(designAdminDestination(nextPath) ?? "/jasa-desain/admin")}`}>Masuk sebagai admin Kiki Creator Class <ArrowRight size={13} aria-hidden="true" /></Link><Link href="/jasa-desain">Kembali ke halaman jasa desain</Link></div>
         </div>
       </section>
     </main>

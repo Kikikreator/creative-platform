@@ -1,5 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { createClient } from "@/lib/supabase/server";
+import { verifySharedDesignAdmin } from "./admin-access";
 
 export const DESIGN_AUTH_COOKIE_NAME = "kiki_design_auth";
 export type DesignStaffRole = "admin" | "designer";
@@ -54,9 +56,9 @@ export async function getDesignStaffSession() {
 }
 
 export async function getDesignAdminContext() {
-  const session = await getDesignStaffSession();
-  if (!session || session.staff.role !== "admin") return null;
-  return { supabase: session.supabase, user: session.user, staff: session.staff };
+  // Administrator kedua layanan menggunakan sesi Supabase Kelas Desain.
+  // Cookie khusus Jasa Desain tetap dipakai untuk desainer, bukan admin.
+  return verifySharedDesignAdmin(await createClient());
 }
 
 export async function getDesignDesignerContext() {

@@ -1,6 +1,8 @@
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { getRevisionAccess, getRevisionInvoice, type RevisionBillingInvoice } from "@/lib/jasa-desain/revision-billing";
-import { getDesignDesignerContext } from "@/lib/jasa-desain/auth-server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getFixedDesignerPreviewId } from "@/lib/jasa-desain/fixed-designer-preview";
+import { getDesignAdminContext, getDesignDesignerContext } from "@/lib/jasa-desain/auth-server";
 
 export type DesignerRevision = {
   id: string;
@@ -59,7 +61,6 @@ export async function getDesignerWorkspaceData() {
 
   if (teamError || !team) {
     return {
-      context,
       team: null as DesignerTeam | null,
       projects: [] as DesignerProject[],
       workWeekdays: [1, 2, 3, 4, 5],
@@ -67,6 +68,22 @@ export async function getDesignerWorkspaceData() {
     };
   }
 
+  return loadTeamWorkspace(supabase, team as DesignerTeam);
+}
+
+export async function getDesignerPreviewWorkspaceData() {
+  const context = await getDesignAdminContext();
+  if (!context) return null;
+  const teamId = await getFixedDesignerPreviewId(context.supabase);
+  if (!teamId) return null;
+  const { data: team, error } = await context.supabase.from("design_team_members")
+    .select("id,display_name,specialties,max_concurrent_projects")
+    .eq("id", teamId).maybeSingle();
+  if (error || !team) return null;
+  return loadTeamWorkspace(context.supabase, team as DesignerTeam);
+}
+
+async function loadTeamWorkspace(supabase: SupabaseClient, team: DesignerTeam) {
   const serviceDb = createServiceRoleClient();
   const [projectResult, settingsResult] = await Promise.all([
     supabase
@@ -128,7 +145,6 @@ export async function getDesignerWorkspaceData() {
     : [1, 2, 3, 4, 5];
 
   return {
-    context,
     team: team as DesignerTeam,
     projects,
     workWeekdays: workWeekdays.length ? workWeekdays : [1, 2, 3, 4, 5],

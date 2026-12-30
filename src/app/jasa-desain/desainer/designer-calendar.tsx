@@ -24,10 +24,12 @@ export default function DesignerCalendar({
   projects,
   workWeekdays,
   selectedMonth,
+  basePath = "/jasa-desain/desainer",
 }: {
   projects: DesignerProject[];
   workWeekdays: number[];
   selectedMonth: string;
+  basePath?: string;
 }) {
   const router = useRouter();
   const initialMonth = selectedMonth === "all" ? new Date() : new Date(`${selectedMonth}-01T00:00:00`);
@@ -68,7 +70,7 @@ export default function DesignerCalendar({
     setMonth(next);
     setSelectedDate(dateKey(next));
     const monthKey = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
-    router.replace(`/jasa-desain/desainer/kalender?bulan=${monthKey}`, { scroll: false });
+    router.replace(`${basePath}/kalender?bulan=${monthKey}`, { scroll: false });
   }
 
   return (
@@ -142,7 +144,7 @@ export default function DesignerCalendar({
                 <strong>{project.customer_name}</strong>
                 <p>{project.service_name_snapshot} · {project.package_name_snapshot}</p>
               </div>
-              <Link className={styles.briefLink} href={`/jasa-desain/desainer?brief=${encodeURIComponent(project.id)}&bulan=all`}>
+              <Link className={styles.briefLink} href={`${basePath}?brief=${encodeURIComponent(project.id)}&bulan=all`}>
                 Lihat brief
               </Link>
             </article>

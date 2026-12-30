@@ -132,7 +132,7 @@ function ModalPortal({ children }: { children: ReactNode }) {
   return createPortal(children, document.body);
 }
 
-function BriefDialog({ project, onClose, view }: { project: DesignerProject; onClose: () => void; view: View }) {
+function BriefDialog({ project, onClose, view, readOnly }: { project: DesignerProject; onClose: () => void; view: View; readOnly: boolean }) {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfMessage, setPdfMessage] = useState("");
   const entries = briefEntries(project);
@@ -215,7 +215,7 @@ function BriefDialog({ project, onClose, view }: { project: DesignerProject; onC
                   </div>
                 </div>
               ) : ["in_progress", "revision"].includes(project.status) && !revisionAwaitingClientApproval && !revisionPaymentPending ? (
-                <DesignerFileUpload projectId={project.id} />
+                readOnly ? <p className={styles.noBrief}>Pengiriman tersedia pada akun desainer asli. Mode pengujian hanya lihat.</p> : <DesignerFileUpload projectId={project.id} />
               ) : (
                 <div className={styles.deliveryGuidance}>
                   <span className={styles.deliveryGuidanceIcon}><LockKeyhole size={17}/></span>
@@ -512,7 +512,7 @@ function DesignerProjectCard({
         <button type="button" className={styles.secondaryAction} onClick={() => onOpen(project)}><FileText size={15}/> Lihat brief</button>
         {canEditProgress && <button type="button" className={styles.primaryAction} onClick={() => setProgressDialogOpen(true)}><SlidersHorizontal size={15}/> Atur progres & status</button>}
       </div>
-      {progressDialogOpen && <ProgressDialog project={project} onClose={() => setProgressDialogOpen(false)}/>}
+      {canEditProgress && progressDialogOpen && <ProgressDialog project={project} onClose={() => setProgressDialogOpen(false)}/>}
     </article>
   );
 }
@@ -523,12 +523,14 @@ export default function DesignerWorkspace({
   initialView,
   initialProjectId,
   monthKey,
+  readOnly = false,
 }: {
   projects: DesignerProject[];
   loadError: string;
   initialView: View;
   initialProjectId?: string;
   monthKey: string;
+  readOnly?: boolean;
 }) {
   const [selectedProject, setSelectedProject] = useState<DesignerProject | null>(null);
   const [activeTaskTab, setActiveTaskTab] = useState<TaskTab>("tasks");
@@ -622,7 +624,7 @@ export default function DesignerWorkspace({
           {visibleProjects.map((project) => {
             const revisionAwaitingClientApproval = project.revisionAwaitingClientApproval;
             const revisionPaymentPending = project.revisionPaymentPending;
-            const canEditProgress = initialView === "all"
+            const canEditProgress = !readOnly && initialView === "all"
               && activeTaskTab === "tasks"
               && ["scheduled", "in_progress", "revision", "on_hold"].includes(project.status)
               && !revisionAwaitingClientApproval
@@ -639,7 +641,7 @@ export default function DesignerWorkspace({
         </div>
       )}
 
-      {liveSelectedProject && <BriefDialog project={liveSelectedProject} view={initialView} onClose={() => setSelectedProject(null)}/>}
+      {liveSelectedProject && <BriefDialog readOnly={readOnly} project={liveSelectedProject} view={initialView} onClose={() => setSelectedProject(null)}/>}
     </div>
   );
 }

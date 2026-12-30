@@ -7,6 +7,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { getPrimaryRole, normalizeRoles } from "@/lib/auth/roles";
+import { designAdminDestination } from "@/lib/jasa-desain/admin-destination";
 
 import {
   LockKeyhole,
@@ -136,7 +137,7 @@ export default function LoginPage() {
         }
 
         if (primaryRole === "admin") {
-          router.replace("/admin");
+          router.replace(designAdminDestination(requestedNextPath) ?? "/admin");
           router.refresh();
           return;
         }
@@ -156,7 +157,7 @@ export default function LoginPage() {
 
         let destination = "/dashboard";
 
-        if (isSafeInternalPath && requestedNextPath) {
+        if (isSafeInternalPath && requestedNextPath && !designAdminDestination(requestedNextPath)) {
           destination = requestedNextPath;
         } else if (requestedCourseId) {
           destination = `/checkout?course=${encodeURIComponent(
@@ -329,7 +330,7 @@ export default function LoginPage() {
           "Login administrator berhasil. Mengarahkan ke halaman Admin..."
         );
 
-        router.replace("/admin");
+        router.replace(designAdminDestination(nextPath) ?? "/admin");
         router.refresh();
         return;
       }
@@ -389,7 +390,7 @@ export default function LoginPage() {
 
       let destination = "/dashboard";
 
-      if (nextPath) {
+      if (nextPath && !designAdminDestination(nextPath)) {
         destination = nextPath;
 
         setSuccess(

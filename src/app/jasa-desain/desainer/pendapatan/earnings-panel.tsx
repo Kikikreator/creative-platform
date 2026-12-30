@@ -48,6 +48,7 @@ export default function DesignerEarningsPanel({
   monthlyEarnings,
   availableBalance,
   heldBalance,
+  readOnly = false,
 }: {
   earnings: Earning[];
   withdrawals: Withdrawal[];
@@ -56,6 +57,7 @@ export default function DesignerEarningsPanel({
   monthlyEarnings: number;
   availableBalance: number;
   heldBalance: number;
+  readOnly?: boolean;
 }) {
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
@@ -64,6 +66,7 @@ export default function DesignerEarningsPanel({
   const [withdrawalOpen, setWithdrawalOpen] = useState(false);
 
   function submit(formData: FormData) {
+    if (readOnly) return;
     startTransition(async () => {
       const result = await requestDesignerWithdrawal(formData);
       setMessage(result.message);
@@ -93,7 +96,7 @@ export default function DesignerEarningsPanel({
           <button type="button" role="tab" aria-selected={activeTab === "earnings"} onClick={() => setActiveTab("earnings")} className={`rounded-t-lg border px-4 py-3 text-[12px] font-semibold transition ${activeTab === "earnings" ? "border-[#CFE4D0] border-b-white bg-white text-[#005E06]" : "border-transparent text-[#718073] hover:bg-[#F7FAF7]"}`}>Rincian pendapatan proyek</button>
           <button type="button" role="tab" aria-selected={activeTab === "withdrawals"} onClick={() => setActiveTab("withdrawals")} className={`rounded-t-lg border px-4 py-3 text-[12px] font-semibold transition ${activeTab === "withdrawals" ? "border-[#CFE4D0] border-b-white bg-white text-[#005E06]" : "border-transparent text-[#718073] hover:bg-[#F7FAF7]"}`}>Riwayat penarikan</button>
         </div>
-        <button type="button" onClick={() => { setMessage(""); setSuccess(false); setWithdrawalOpen(true); }} aria-haspopup="dialog" className="mb-2 inline-flex min-h-9 items-center gap-2 rounded-lg bg-gradient-to-b from-[#17B522] to-[#005E06] px-3.5 text-[11px] font-bold text-white shadow-sm transition hover:brightness-95"><Wallet size={14}/> Ajukan penarikan</button>
+        {!readOnly && <button type="button" onClick={() => { setMessage(""); setSuccess(false); setWithdrawalOpen(true); }} aria-haspopup="dialog" className="mb-2 inline-flex min-h-9 items-center gap-2 rounded-lg bg-gradient-to-b from-[#17B522] to-[#005E06] px-3.5 text-[11px] font-bold text-white shadow-sm transition hover:brightness-95"><Wallet size={14}/> Ajukan penarikan</button>}
       </div>
 
       {activeTab === "earnings" ? (
@@ -123,7 +126,7 @@ export default function DesignerEarningsPanel({
 
       <p className="flex items-start gap-2 text-[12px] leading-5 text-[#68766A]"><Clock3 size={15} className="mt-0.5 shrink-0"/> Fee desainer ditahan sampai proyek selesai dan seluruh tagihan lunas. Pengajuan penarikan akan diperiksa admin.</p>
 
-      {withdrawalOpen && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#102013]/45 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setWithdrawalOpen(false); }}>
+      {!readOnly && withdrawalOpen && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#102013]/45 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setWithdrawalOpen(false); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="withdrawal-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E1EAE1] bg-white p-5 shadow-2xl">
           <div className="flex items-start justify-between gap-3"><div><span className="text-[9px] font-black tracking-[.14em] text-[#005E06]">PENARIKAN FEE</span><h2 id="withdrawal-title" className="mt-1 text-lg font-extrabold text-[#243326]">Ajukan penarikan</h2><p className="mt-1 text-xs text-[#718073]">Saldo tersedia: <strong className="text-[#087D17]">{formatIDR(availableBalance)}</strong></p></div><button type="button" onClick={() => setWithdrawalOpen(false)} className="grid h-9 w-9 place-items-center rounded-lg border border-[#E5ECE5] text-[#718073]" aria-label="Tutup form"><X size={18}/></button></div>
           {availableBalance < 10000 ? (

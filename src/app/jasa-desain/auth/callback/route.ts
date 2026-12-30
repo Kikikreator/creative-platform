@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createDesignServerClient } from "@/lib/jasa-desain/auth-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { designAdminDestination } from "@/lib/jasa-desain/admin-destination";
 
 function safeNext(value: string | null) {
   if (!value || !value.startsWith("/jasa-desain/") || value.startsWith("//") || value.includes("\\")) {
@@ -69,7 +70,10 @@ export async function GET(request: Request) {
   }
 
   if (staff.role === "admin" && staff.is_active) {
-    return NextResponse.redirect(new URL(next, request.url));
+    await supabase.auth.signOut({ scope: "local" });
+    const mainLogin = new URL("/login", request.url);
+    mainLogin.searchParams.set("next", designAdminDestination(next) ?? "/jasa-desain/admin");
+    return NextResponse.redirect(mainLogin);
   }
 
   await supabase.auth.signOut({ scope: "local" });

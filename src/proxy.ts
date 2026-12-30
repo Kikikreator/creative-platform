@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getPrimaryRole, normalizeRoles } from "@/lib/auth/roles";
+import { hasDesignAdminAccess } from "@/lib/jasa-desain/admin-access";
 
 const DESIGN_AUTH_COOKIE_NAME = "kiki_design_auth";
 
@@ -35,9 +36,9 @@ export async function proxy(request: NextRequest) {
   const isDesignAdminRoute = /^\/jasa-desain\/admin(?:\/|$)/.test(pathname);
   const isDesignDesignerRoute = /^\/jasa-desain\/desainer(?:\/|$)/.test(pathname);
 
-  // Jasa Desain memiliki cookie sesi dan registri role tersendiri.
-  // Branch ini harus dijalankan sebelum pemeriksaan sesi Kelas Desain.
-  if (isDesignAdminRoute || isDesignDesignerRoute) {
+  // Cookie khusus Jasa Desain tetap digunakan untuk desainer.
+  // Admin Jasa Desain memakai cookie utama, sama dengan Admin Kelas Desain.
+  if (isDesignDesignerRoute) {
     let designResponse = NextResponse.next({ request });
     const designAuth = createServerClient(supabaseUrl, supabasePublishableKey, {
       cookieOptions: { name: DESIGN_AUTH_COOKIE_NAME },
@@ -72,7 +73,7 @@ export async function proxy(request: NextRequest) {
       return redirectWithCookies(request, designResponse, "/jasa-desain/login?reason=role-check-failed");
     }
 
-    const requiredRole = isDesignAdminRoute ? "admin" : "designer";
+    const requiredRole = "designer";
     if (!staff || !staff.is_active || staff.role !== requiredRole) {
       return redirectWithCookies(request, designResponse, "/jasa-desain/login?reason=staff-not-assigned");
     }
@@ -109,7 +110,7 @@ export async function proxy(request: NextRequest) {
     supabaseResponse.headers.set("Pragma", "no-cache");
   }
 
-  const requiresAuthentication = isAdminRoute || isMentorRoute || isDashboardRoute || isCheckoutRoute || isLearningRoute;
+  const requiresAuthentication = isAdminRoute || isDesignAdminRoute || isMentorRoute || isDashboardRoute || isCheckoutRoute || isLearningRoute;
 
   if (requiresAuthentication && (claimsError || !claimsData?.claims?.sub)) {
     const requestedPath = `${pathname}${request.nextUrl.search}`;
@@ -135,7 +136,12 @@ export async function proxy(request: NextRequest) {
 
     const primaryRole = getPrimaryRole(roles);
     const workspace = workspaceForRole(primaryRole);
-    if (isAdminRoute && primaryRole !== "admin") return redirectWithCookies(request, supabaseResponse, workspace);
+    if ((isAdminRoute || isDesignAdminRoute) && primaryRole !== "admin") return redirectWithCookies(request, supabaseResponse, workspace);
+
+    if (isDesignAdminRoute) {
+      const allowed = await hasDesignAdminAccess(supabase, userId).catch(() => false);
+      if (!allowed) return redirectWithCookies(request, supabaseResponse, "/admin?reason=design-admin-not-assigned");
+    }
 
     const mentorMode = request.cookies.get("kcc_mentor_mode")?.value === "member" ? "member" : "mentor";
     if (isMentorRoute && primaryRole !== "instructor") return redirectWithCookies(request, supabaseResponse, workspace);

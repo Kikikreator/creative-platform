@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createDesignServerClient } from "@/lib/jasa-desain/auth-server";
+import { hasSharedDesignAdminGrant } from "@/lib/jasa-desain/admin-access";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 const invalidCredentials = () => NextResponse.json(
@@ -50,6 +51,17 @@ export async function POST(request: Request) {
       .select("role,display_name,is_active")
       .eq("user_id", data.user.id)
       .maybeSingle();
+
+    // An admin grant must never reactivate a disabled designer. If an
+    // independently authorized admin uses this form, direct them to /login.
+    if (!staffError && !(staff?.role === "designer" && staff.is_active) &&
+        (staff?.role === "admin" && staff.is_active || await hasSharedDesignAdminGrant(supabase))) {
+      await supabase.auth.signOut({ scope: "local" });
+      return NextResponse.json(
+        { success: false, message: "Admin menggunakan Login Kiki Creator Class. Pilih tautan Masuk sebagai admin Kiki Creator Class di bawah formulir." },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
+    }
 
     if (staffError || !staff || !staff.is_active || !["admin", "designer"].includes(staff.role)) {
       await supabase.auth.signOut({ scope: "local" });

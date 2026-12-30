@@ -4,7 +4,7 @@ import Image from "next/image";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronLeft, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronLeft, Menu, PanelLeftClose, PanelLeftOpen, Palette, ArrowUpRight } from "lucide-react";
 import LogoutButton from "@/components/auth/logout-button";
 import { adminNavigation, ADMIN_TASKS_PATH, ADMIN_TASK_REVIEW_PATH, getAdminTaskTab } from "./admin-config";
 import { useSidebarNotifications } from "@/components/notifications/use-sidebar-notifications";
@@ -16,6 +16,7 @@ type AdminSidebarProps = {
   onOpen: () => void;
   onToggleCollapsed: () => void;
   userId: string;
+  canAccessDesignAdmin?: boolean;
 };
 
 const mobileItems = [
@@ -42,7 +43,7 @@ function NotificationBadge({ count, collapsed = false }: { count: number; collap
   return <span className="ml-auto inline-flex h-[19px] min-w-[19px] shrink-0 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[9px] font-extrabold leading-none text-white shadow-sm" aria-label={`${count} notifikasi`}>{count > 99 ? "99+" : count}</span>;
 }
 
-export default function AdminSidebar({ open, collapsed, onClose, onOpen, onToggleCollapsed, userId }: AdminSidebarProps) {
+export default function AdminSidebar({ open, collapsed, onClose, onOpen, onToggleCollapsed, userId, canAccessDesignAdmin = false }: AdminSidebarProps) {
   const pathname = usePathname();
   const rawNotificationCounts = useSidebarNotifications(userId, pathname);
   // Both task routes share one sidebar menu. Keep review notifications visible there.
@@ -83,6 +84,12 @@ export default function AdminSidebar({ open, collapsed, onClose, onOpen, onToggl
         <div className="mx-4 h-px shrink-0 bg-white/15" />
 
         <nav className="sidebar-scrollbar-hidden flex-1 overflow-y-auto overscroll-contain px-3 py-5">
+          {canAccessDesignAdmin && (
+            <Link href="/jasa-desain/admin" prefetch={false} onClick={onClose} title="Buka Admin Jasa Desain" aria-label="Buka Admin Jasa Desain" className={`mb-4 flex min-h-[44px] items-center gap-3 rounded-[14px] border border-white/15 bg-white/10 px-3 text-[11px] font-semibold text-white transition hover:bg-white/20 ${collapsed ? "justify-center px-2" : ""}`}>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-white/10"><Palette size={16} strokeWidth={1.9} /></span>
+              {!collapsed && <><span className="min-w-0 flex-1">Admin Jasa Desain</span><ArrowUpRight size={13} className="shrink-0 text-white/65" /></>}
+            </Link>
+          )}
           {adminNavigation.map((section) => (
             <div key={section.label} className="mb-5 last:mb-0">
               {!collapsed && <p className="mb-2.5 px-3 text-[9px] font-medium uppercase tracking-[.14em] text-white/50">{section.label}</p>}
