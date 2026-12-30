@@ -325,8 +325,12 @@ function buildBreakdown(values: Array<string | null | undefined>): BreakdownItem
   );
 }
 
+function isMentorAccount(member: MemberRow) {
+  return member.role === "instructor" || member.roles.includes("instructor");
+}
+
 function isParticipant(member: MemberRow) {
-  return member.role === "member" && !member.roles.includes("admin") && !member.roles.includes("instructor");
+  return member.role === "member" && !member.roles.includes("admin") && !isMentorAccount(member);
 }
 
 function normalizedPhone(value: string | null | undefined) {
@@ -426,6 +430,9 @@ function buildParticipantRows(
   }
   const keyword = search.trim().toLowerCase();
   return members.flatMap((member) => {
+    // Akun yang sudah terintegrasi sebagai mentor tidak ditampilkan di halaman Pengguna;
+    // pengelolaannya cukup di halaman Manajemen Mentor.
+    if (isMentorAccount(member)) return [];
     const history = byMember.get(member.id) ?? [];
     // Akun staf tidak tampil, kecuali memang memiliki riwayat sebagai peserta kelas.
     if (!isParticipant(member) && !history.length) return [];
@@ -965,6 +972,7 @@ export default function PenggunaManager({
               type="button"
               role="tab"
               id={`pengguna-tab-${id}`}
+              aria-label={label}
               aria-controls={`pengguna-panel-${id}`}
               aria-selected={activeTab === id}
               tabIndex={activeTab === id ? 0 : -1}
@@ -977,9 +985,9 @@ export default function PenggunaManager({
                   document.getElementById(`pengguna-tab-${next}`)?.focus();
                 }
               }}
-              className={`inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-[13px] font-semibold transition ${activeTab === id ? "bg-white text-[#4C1D82] shadow-sm" : "text-[#817A97] hover:bg-white/60 hover:text-[#4C1D82]"}`}
+              className={`inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[11px] font-semibold transition ${activeTab === id ? "bg-white text-[#4C1D82] shadow-sm" : "text-[#817A97] hover:bg-white/60 hover:text-[#4C1D82]"}`}
             >
-              <Icon size={16} />
+              <Icon size={13} />
               {label}
             </button>
           ))}

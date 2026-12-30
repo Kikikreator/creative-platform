@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
@@ -213,6 +213,36 @@ export default function TransaksiManager({
 
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [dateFilterOpen, setDateFilterOpen] = useState(false);
+  const datePopoverRef = useRef<HTMLDivElement | null>(null);
+
+  const hasDateFilter = Boolean(dateFrom || dateTo);
+
+  useEffect(() => {
+    if (!dateFilterOpen) return;
+
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        datePopoverRef.current &&
+        !datePopoverRef.current.contains(event.target as Node)
+      ) {
+        setDateFilterOpen(false);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setDateFilterOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [dateFilterOpen]);
 
   const [selectedOrder, setSelectedOrder] =
     useState<OrderRow | null>(null);
@@ -381,7 +411,7 @@ export default function TransaksiManager({
 
       {/* TRANSACTION TABLE */}
 
-      <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+      <section className="rounded-2xl border border-slate-100 bg-white shadow-sm">
         {/* PANEL HEADER */}
 
         <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-5 xl:flex-row xl:items-center">
@@ -401,8 +431,8 @@ export default function TransaksiManager({
             </div>
           </div>
 
-          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_44px] gap-2 sm:grid-cols-[minmax(0,1fr)_218px_40px] sm:items-center xl:shrink-0 xl:w-[560px]">
-            <div className="relative col-span-2 min-w-0 sm:col-span-1">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_40px_40px] gap-2 sm:grid-cols-[minmax(0,1fr)_190px_40px_40px] sm:items-center xl:shrink-0 xl:w-[590px]">
+            <div className="relative col-span-3 min-w-0 sm:col-span-1">
               <Search
                 size={15}
                 aria-hidden="true"
@@ -452,6 +482,116 @@ export default function TransaksiManager({
               />
             </div>
 
+            {/* DATE FILTER ICON + POPOVER */}
+            <div ref={datePopoverRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setDateFilterOpen((open) => !open)}
+                aria-expanded={dateFilterOpen}
+                aria-haspopup="dialog"
+                title={
+                  hasDateFilter
+                    ? `Periode: ${dateFrom || "..."} s/d ${dateTo || "..."}`
+                    : "Filter periode transaksi"
+                }
+                aria-label="Filter periode transaksi"
+                className={`relative inline-flex h-10 w-full items-center justify-center rounded-lg border transition ${
+                  hasDateFilter || dateFilterOpen
+                    ? "border-violet-300 bg-violet-50 text-violet-800"
+                    : "border-slate-200 bg-white text-[#260047] hover:bg-violet-50"
+                }`}
+              >
+                <CalendarDays size={15} />
+                {hasDateFilter && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-violet-600"
+                  />
+                )}
+              </button>
+
+              {dateFilterOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Filter periode transaksi"
+                  className="absolute right-0 z-50 mt-2 w-[min(90vw,300px)] rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_18px_45px_rgba(25,15,45,0.16)]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-slate-800">
+                        Periode transaksi
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-slate-400">
+                        Pilih rentang tanggal transaksi.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDateFilterOpen(false)}
+                      className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                      aria-label="Tutup filter periode"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  <div className="mt-3 space-y-2.5">
+                    <label className="block">
+                      <span className="mb-1 block text-[10px] font-medium text-slate-500">
+                        Dari tanggal
+                      </span>
+                      <input
+                        type="date"
+                        value={dateFrom}
+                        max={dateTo || undefined}
+                        onChange={(event) =>
+                          setDateFrom(event.target.value)
+                        }
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 outline-none focus:border-violet-500 focus:bg-white"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1 block text-[10px] font-medium text-slate-500">
+                        Sampai tanggal
+                      </span>
+                      <input
+                        type="date"
+                        value={dateTo}
+                        min={dateFrom || undefined}
+                        onChange={(event) =>
+                          setDateTo(event.target.value)
+                        }
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 outline-none focus:border-violet-500 focus:bg-white"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                    <button
+                      type="button"
+                      disabled={!hasDateFilter}
+                      onClick={() => {
+                        setDateFrom("");
+                        setDateTo("");
+                      }}
+                      className="text-[11px] font-semibold text-slate-500 transition hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Reset
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setDateFilterOpen(false)}
+                      className="rounded-lg bg-[#260047] px-3.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#3a0d63]"
+                    >
+                      Selesai
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={handleRefresh}
@@ -465,60 +605,13 @@ export default function TransaksiManager({
           </div>
         </div>
 
-        {/* DATE FILTER */}
-
-        <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-4 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <CalendarDays size={15} />
-            Periode transaksi
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(event) =>
-                setDateFrom(event.target.value)
-              }
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 outline-none focus:border-violet-500"
-            />
-
-            <span className="text-xs text-slate-400">s/d</span>
-
-            <input
-              type="date"
-              value={dateTo}
-              min={dateFrom || undefined}
-              onChange={(event) =>
-                setDateTo(event.target.value)
-              }
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 outline-none focus:border-violet-500"
-            />
-
-            {(dateFrom || dateTo || search || statusFilter !== "all") && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDateFrom("");
-                  setDateTo("");
-                  setSearch("");
-                  setStatusFilter("all");
-                }}
-                className="text-xs font-semibold text-violet-700 hover:text-violet-900"
-              >
-                Reset Filter
-              </button>
-            )}
-          </div>
-        </div>
-
         {/* TABLE */}
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[850px] border-collapse text-left">
             <thead>
               <tr className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="px-5 py-4">Invoice / Member</th>
+                <th className="px-5 py-4">Member</th>
                 <th className="px-5 py-4">Kelas</th>
                 <th className="px-5 py-4">Tanggal</th>
                 <th className="px-5 py-4">Nominal</th>
@@ -577,24 +670,20 @@ export default function TransaksiManager({
                       key={order.id}
                       className="transition hover:bg-slate-50/70"
                     >
-                      {/* INVOICE / MEMBER */}
+                      {/* MEMBER */}
 
                       <td className="px-5 py-4">
-                        <p className="whitespace-nowrap text-xs font-bold text-slate-800">
-                          {order.invoice_number}
-                        </p>
-
-                        <div className="mt-2 flex items-center gap-2">
-                          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-50 text-[10px] font-bold text-violet-700">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-[11px] font-bold text-violet-700">
                             {getInitial(memberName)}
                           </div>
 
                           <div className="min-w-0">
-                            <p className="max-w-[150px] truncate text-[11px] font-medium text-slate-600">
+                            <p className="max-w-[170px] truncate text-xs font-bold text-slate-800">
                               {memberName}
                             </p>
 
-                            <p className="text-[9px] text-slate-400">
+                            <p className="mt-0.5 text-[10px] text-slate-400">
                               ID: {shortId(order.user_id)}
                             </p>
                           </div>

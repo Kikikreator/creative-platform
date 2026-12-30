@@ -1,9 +1,8 @@
 "use client";
 
 import { useConfirmDialog } from "@/components/ui/confirm-dialog-provider";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
 import {
   BookOpen,
   CalendarDays,
@@ -15,7 +14,6 @@ import {
   FileText,
   RefreshCw,
   Search,
-  ShieldCheck,
   UserRound,
   Wallet,
   X,
@@ -200,50 +198,6 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 // ======================================================
-// STAT CARD
-// ======================================================
-
-function StatCard({
-  title,
-  value,
-  description,
-  icon: Icon,
-  iconStyle,
-}: {
-  title: string;
-  value: string;
-  description: string;
-  icon: LucideIcon;
-  iconStyle: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-500">
-            {title}
-          </p>
-
-          <h3 className="mt-3 truncate text-2xl font-bold tracking-tight text-slate-900">
-            {value}
-          </h3>
-
-          <p className="mt-2 text-[11px] text-slate-400">
-            {description}
-          </p>
-        </div>
-
-        <div
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${iconStyle}`}
-        >
-          <Icon size={20} strokeWidth={1.8} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ======================================================
 // MAIN COMPONENT
 // ======================================================
 
@@ -264,6 +218,36 @@ export default function PembayaranManager({
 
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [dateFilterOpen, setDateFilterOpen] = useState(false);
+  const datePopoverRef = useRef<HTMLDivElement | null>(null);
+
+  const hasDateFilter = Boolean(dateFrom || dateTo);
+
+  useEffect(() => {
+    if (!dateFilterOpen) return;
+
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        datePopoverRef.current &&
+        !datePopoverRef.current.contains(event.target as Node)
+      ) {
+        setDateFilterOpen(false);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setDateFilterOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [dateFilterOpen]);
 
   const [selectedPayment, setSelectedPayment] =
     useState<PaymentRow | null>(null);
@@ -533,38 +517,6 @@ export default function PembayaranManager({
 
   return (
     <div className="space-y-6">
-      {/* PAGE HEADER */}
-
-      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <div className="mb-2 flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-violet-600" />
-
-            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-violet-800">
-              Finance Management
-            </span>
-          </div>
-
-          <p className="mt-2 max-w-xl text-xs leading-5 text-slate-500">
-            Periksa bukti pembayaran dan kelola verifikasi
-            transaksi member Kiki Creator Class.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleRefresh}
-          disabled={refreshing}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-violet-800 disabled:opacity-60"
-        >
-          <RefreshCw
-            size={15}
-            className={refreshing ? "animate-spin" : ""}
-          />
-          Perbarui Data
-        </button>
-      </section>
-
       {/* ERROR */}
 
       {initialError && (
@@ -574,72 +526,99 @@ export default function PembayaranManager({
         </div>
       )}
 
-      {/* STATISTICS */}
+      {/* HERO CARD — APPROVED AMOUNT */}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Total Pembayaran"
-          value={statistics.total.toLocaleString("id-ID")}
-          description="Seluruh pembayaran masuk"
-          icon={Wallet}
-          iconStyle="bg-violet-50 text-violet-700"
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#260047] via-[#371066] to-[#5b21b6] p-6 text-white shadow-[0_18px_45px_rgba(38,0,71,0.22)] sm:p-7">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 -top-12 h-52 w-52 rounded-full bg-fuchsia-400/20 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-16 left-1/3 h-44 w-44 rounded-full bg-violet-300/15 blur-3xl"
         />
 
-        <StatCard
-          title="Menunggu Verifikasi"
-          value={statistics.waiting.toLocaleString("id-ID")}
-          description="Perlu pemeriksaan administrator"
-          icon={Clock3}
-          iconStyle="bg-amber-50 text-amber-600"
-        />
+        <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-semibold tracking-wide text-violet-100 backdrop-blur-md">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+              Total nominal pembayaran disetujui
+            </div>
 
-        <StatCard
-          title="Pembayaran Disetujui"
-          value={statistics.approved.toLocaleString("id-ID")}
-          description="Pembayaran berhasil diverifikasi"
-          icon={CheckCircle2}
-          iconStyle="bg-emerald-50 text-emerald-600"
-        />
+            <div className="mt-4 flex flex-wrap items-center gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-white shadow-inner backdrop-blur-md">
+                <Wallet size={22} />
+              </div>
 
-        <StatCard
-          title="Pembayaran Ditolak"
-          value={statistics.rejected.toLocaleString("id-ID")}
-          description="Pembayaran yang ditolak"
-          icon={XCircle}
-          iconStyle="bg-rose-50 text-rose-600"
-        />
-      </section>
-
-      {/* APPROVED AMOUNT */}
-
-      <div className="flex flex-col justify-between gap-2 rounded-2xl border border-violet-100 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-700 text-white shadow-sm">
-            <Wallet size={19} />
+              <div className="min-w-0">
+                <p className="break-words text-3xl font-extrabold tracking-tight tabular-nums text-white sm:text-4xl">
+                  {formatMoney(statistics.approvedAmount)}
+                </p>
+                <p className="mt-1 text-[11px] text-violet-200/85">
+                  Berdasarkan{" "}
+                  <strong className="font-semibold text-white">
+                    {statistics.approved.toLocaleString("id-ID")}
+                  </strong>{" "}
+                  pembayaran berstatus approved
+                </p>
+              </div>
+            </div>
           </div>
 
-          <div>
-            <p className="text-[11px] text-slate-500">
-              Total nominal pembayaran disetujui
-            </p>
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            <div className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-3.5 py-2 backdrop-blur-md">
+              <CheckCircle2 size={14} className="text-emerald-300" />
+              <span className="text-[11px] font-medium text-violet-100">
+                Disetujui
+              </span>
+              <span className="text-xs font-bold tabular-nums text-white">
+                {statistics.approved.toLocaleString("id-ID")}
+              </span>
+            </div>
 
-            <p className="mt-1 text-lg font-bold text-violet-800">
-              {formatMoney(statistics.approvedAmount)}
-            </p>
+            <div className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-3.5 py-2 backdrop-blur-md">
+              <Clock3 size={14} className="text-amber-300" />
+              <span className="text-[11px] font-medium text-violet-100">
+                Menunggu
+              </span>
+              <span className="text-xs font-bold tabular-nums text-white">
+                {statistics.waiting.toLocaleString("id-ID")}
+              </span>
+            </div>
+
+            <div className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-3.5 py-2 backdrop-blur-md">
+              <XCircle size={14} className="text-rose-300" />
+              <span className="text-[11px] font-medium text-violet-100">
+                Ditolak
+              </span>
+              <span className="text-xs font-bold tabular-nums text-white">
+                {statistics.rejected.toLocaleString("id-ID")}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              title="Perbarui data"
+              aria-label="Perbarui data pembayaran"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20 disabled:opacity-60"
+            >
+              <RefreshCw
+                size={15}
+                className={refreshing ? "animate-spin" : ""}
+              />
+            </button>
           </div>
         </div>
-
-        <span className="text-[10px] font-medium text-slate-400">
-          Berdasarkan pembayaran berstatus approved
-        </span>
-      </div>
+      </section>
 
       {/* PAYMENT TABLE */}
 
-      <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+      <section className="rounded-2xl border border-slate-100 bg-white shadow-sm">
         {/* PANEL HEADER */}
 
-        <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-5 lg:flex-row lg:items-center">
+        <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-5 xl:flex-row xl:items-center">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-700 text-white shadow-sm">
               <CreditCard size={19} />
@@ -656,11 +635,12 @@ export default function PembayaranManager({
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_40px] gap-2 sm:grid-cols-[minmax(0,1fr)_185px_40px] sm:items-center xl:w-[540px] xl:shrink-0">
+            <div className="relative col-span-2 min-w-0 sm:col-span-1">
               <Search
                 size={15}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-slate-400"
               />
 
               <input
@@ -669,8 +649,10 @@ export default function PembayaranManager({
                 onChange={(event) =>
                   setSearch(event.target.value)
                 }
+                aria-label="Cari invoice atau member"
                 placeholder="Cari invoice, member..."
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-violet-600 focus:bg-white focus:ring-2 focus:ring-violet-100 sm:w-64"
+                className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-xs text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-violet-600 focus:bg-white focus:ring-2 focus:ring-violet-100"
+                style={{ paddingLeft: 40 }}
               />
             </div>
 
@@ -682,7 +664,9 @@ export default function PembayaranManager({
                     event.target.value as PaymentStatusFilter
                   )
                 }
-                className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-3 pr-9 text-xs text-slate-700 outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-100 sm:w-48"
+                aria-label="Filter status pembayaran"
+                className="h-10 w-full min-w-0 appearance-none rounded-xl border border-slate-200 bg-slate-50 px-3 pr-9 text-xs text-slate-700 outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-100"
+                style={{ paddingRight: 36 }}
               >
                 <option value="all">Semua Status</option>
                 <option value="waiting_verification">
@@ -697,56 +681,116 @@ export default function PembayaranManager({
                 className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
             </div>
-          </div>
-        </div>
 
-        {/* DATE FILTER */}
-
-        <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-4 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <CalendarDays size={15} />
-            Periode pembayaran
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(event) =>
-                setDateFrom(event.target.value)
-              }
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 outline-none focus:border-violet-600"
-            />
-
-            <span className="text-xs text-slate-400">s/d</span>
-
-            <input
-              type="date"
-              value={dateTo}
-              min={dateFrom || undefined}
-              onChange={(event) =>
-                setDateTo(event.target.value)
-              }
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 outline-none focus:border-violet-600"
-            />
-
-            {(dateFrom ||
-              dateTo ||
-              search ||
-              statusFilter !== "all") && (
+            {/* DATE FILTER ICON + POPOVER */}
+            <div ref={datePopoverRef} className="relative">
               <button
                 type="button"
-                onClick={() => {
-                  setDateFrom("");
-                  setDateTo("");
-                  setSearch("");
-                  setStatusFilter("all");
-                }}
-                className="text-xs font-semibold text-violet-800 hover:text-violet-950"
+                onClick={() => setDateFilterOpen((open) => !open)}
+                aria-expanded={dateFilterOpen}
+                aria-haspopup="dialog"
+                title={
+                  hasDateFilter
+                    ? `Periode: ${dateFrom || "..."} s/d ${dateTo || "..."}`
+                    : "Filter periode pembayaran"
+                }
+                aria-label="Filter periode pembayaran"
+                className={`relative inline-flex h-10 w-full items-center justify-center rounded-xl border transition ${
+                  hasDateFilter || dateFilterOpen
+                    ? "border-violet-300 bg-violet-50 text-violet-800"
+                    : "border-slate-200 bg-white text-[#260047] hover:bg-violet-50"
+                }`}
               >
-                Reset Filter
+                <CalendarDays size={15} />
+                {hasDateFilter && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-violet-600"
+                  />
+                )}
               </button>
-            )}
+
+              {dateFilterOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Filter periode pembayaran"
+                  className="absolute right-0 z-50 mt-2 w-[min(90vw,300px)] rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_18px_45px_rgba(25,15,45,0.16)]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-slate-800">
+                        Periode pembayaran
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-slate-400">
+                        Pilih rentang tanggal pembayaran.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDateFilterOpen(false)}
+                      className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                      aria-label="Tutup filter periode"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  <div className="mt-3 space-y-2.5">
+                    <label className="block">
+                      <span className="mb-1 block text-[10px] font-medium text-slate-500">
+                        Dari tanggal
+                      </span>
+                      <input
+                        type="date"
+                        value={dateFrom}
+                        max={dateTo || undefined}
+                        onChange={(event) =>
+                          setDateFrom(event.target.value)
+                        }
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 outline-none focus:border-violet-600 focus:bg-white"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1 block text-[10px] font-medium text-slate-500">
+                        Sampai tanggal
+                      </span>
+                      <input
+                        type="date"
+                        value={dateTo}
+                        min={dateFrom || undefined}
+                        onChange={(event) =>
+                          setDateTo(event.target.value)
+                        }
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 outline-none focus:border-violet-600 focus:bg-white"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                    <button
+                      type="button"
+                      disabled={!hasDateFilter}
+                      onClick={() => {
+                        setDateFrom("");
+                        setDateTo("");
+                      }}
+                      className="text-[11px] font-semibold text-slate-500 transition hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Reset
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setDateFilterOpen(false)}
+                      className="rounded-lg bg-[#260047] px-3.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#3a0d63]"
+                    >
+                      Selesai
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -756,9 +800,7 @@ export default function PembayaranManager({
           <table className="w-full min-w-[900px] border-collapse text-left">
             <thead>
               <tr className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="px-5 py-4">
-                  Invoice / Member
-                </th>
+                <th className="px-5 py-4">Member</th>
                 <th className="px-5 py-4">Metode</th>
                 <th className="px-5 py-4">Tanggal</th>
                 <th className="px-5 py-4">Nominal</th>
@@ -818,24 +860,20 @@ export default function PembayaranManager({
                       key={payment.id}
                       className="transition hover:bg-violet-50/30"
                     >
-                      {/* INVOICE / MEMBER */}
+                      {/* MEMBER */}
 
                       <td className="px-5 py-4">
-                        <p className="whitespace-nowrap text-xs font-bold text-slate-800">
-                          {order?.invoice_number ?? "Invoice tidak tersedia"}
-                        </p>
-
-                        <div className="mt-2 flex items-center gap-2">
-                          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-700 text-[10px] font-bold text-white">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-700 text-[11px] font-bold text-white">
                             {getInitial(memberName)}
                           </div>
 
                           <div className="min-w-0">
-                            <p className="max-w-[150px] truncate text-[11px] font-medium text-slate-600">
+                            <p className="max-w-[170px] truncate text-xs font-bold text-slate-800">
                               {memberName}
                             </p>
 
-                            <p className="text-[9px] text-slate-400">
+                            <p className="mt-0.5 text-[10px] text-slate-400">
                               ID: {order ? shortId(order.user_id) : "—"}
                             </p>
                           </div>
@@ -927,16 +965,11 @@ export default function PembayaranManager({
 
         {/* TABLE FOOTER */}
 
-        <div className="flex flex-col justify-between gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-4 sm:flex-row sm:items-center">
+        <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-4">
           <p className="text-[10px] text-slate-400">
             Menampilkan {filteredPayments.length} dari{" "}
             {initialPayments.length} pembayaran.
           </p>
-
-          <div className="flex items-center gap-2 text-[10px] text-violet-800">
-            <ShieldCheck size={13} />
-            Data bersumber dari Supabase
-          </div>
         </div>
       </section>
 

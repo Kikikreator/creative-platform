@@ -5,16 +5,13 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
-  Clock3,
   History,
   Pencil,
   Plus,
   Power,
   Search,
-  Tag,
   TicketPercent,
   Trash2,
-  Users,
   X,
 } from "lucide-react";
 import {
@@ -201,39 +198,6 @@ function redemptionStatus(status: string) {
   }
 }
 
-function StatCard({
-  title,
-  value,
-  description,
-  icon: Icon,
-  tone,
-}: {
-  title: string;
-  value: string;
-  description: string;
-  icon: typeof Tag;
-  tone: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-[0_4px_18px_rgba(31,22,55,.035)]">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold text-slate-500">{title}</p>
-          <p className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">
-            {value}
-          </p>
-          <p className="mt-1 text-[10px] leading-4 text-slate-400">
-            {description}
-          </p>
-        </div>
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}>
-          <Icon size={18} />
-        </span>
-      </div>
-    </div>
-  );
-}
-
 export default function PromoManager({
   initialPromos,
   initialRedemptions,
@@ -243,7 +207,9 @@ export default function PromoManager({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
+  const [activeTab, setActiveTab] = useState<"promos" | "history">("promos");
   const [search, setSearch] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editingPromo, setEditingPromo] = useState<PromoCodeRow | null>(null);
   const [form, setForm] = useState<PromoFormState>(EMPTY_FORM);
@@ -272,29 +238,22 @@ export default function PromoManager({
     );
   }, [initialPromos, search]);
 
-  const stats = useMemo(() => {
-    const activeCount = initialPromos.filter((promo) => {
-      const status = getPromoStatus(promo).label;
-      return status === "Aktif";
-    }).length;
+  const filteredRedemptions = useMemo(() => {
+    const query = historySearch.trim().toLowerCase();
+    if (!query) return initialRedemptions;
 
-    const redeemedCount = initialPromos.reduce(
-      (sum, promo) => sum + Number(promo.redeemed_count || 0),
-      0
+    return initialRedemptions.filter((item) =>
+      [
+        item.promo_code,
+        item.invoice_number,
+        item.member_name ?? "",
+        redemptionStatus(item.redemption_status).label,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query),
     );
-
-    const reservedCount = initialPromos.reduce(
-      (sum, promo) => sum + Number(promo.reserved_count || 0),
-      0
-    );
-
-    return {
-      total: initialPromos.length,
-      active: activeCount,
-      redeemed: redeemedCount,
-      reserved: reservedCount,
-    };
-  }, [initialPromos]);
+  }, [initialRedemptions, historySearch]);
 
   function openCreateForm() {
     setEditingPromo(null);
@@ -444,37 +403,10 @@ export default function PromoManager({
   }
 
   return (
-    <div className="space-y-6">
-      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <div className="mb-2 flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-violet-500" />
-            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-violet-700">
-              Marketing Management
-            </span>
-          </div>
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-            Promo & Voucher
-          </h1>
-          <p className="mt-2 max-w-2xl text-xs leading-5 text-slate-500">
-            Buat kode diskon, atur kuota dan masa berlaku, serta pantau
-            reservasi dan penggunaan promo pada pembelian kelas.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={openCreateForm}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#260047] px-4 text-xs font-bold text-white shadow-sm transition hover:bg-[#3B1260]"
-        >
-          <Plus size={15} />
-          Buat Kode Promo
-        </button>
-      </section>
-
+    <div className="space-y-4">
       {initialError && (
         <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-800">
-          <AlertCircle size={17} className="mt-0.5 shrink-0" />
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
           <div>
             <strong>Data promo atau daftar kelas belum dapat dimuat.</strong>
             <p className="mt-1">
@@ -495,9 +427,9 @@ export default function PromoManager({
           }`}
         >
           {notice.type === "success" ? (
-            <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+            <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
           ) : (
-            <AlertCircle size={16} className="mt-0.5 shrink-0" />
+            <AlertCircle size={15} className="mt-0.5 shrink-0" />
           )}
           <span>{notice.message}</span>
           <button
@@ -511,308 +443,385 @@ export default function PromoManager({
         </div>
       )}
 
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Total Kode Promo"
-          value={String(stats.total)}
-          description="Seluruh kode yang pernah dibuat"
-          icon={TicketPercent}
-          tone="bg-violet-50 text-violet-700"
-        />
-        <StatCard
-          title="Promo Aktif"
-          value={String(stats.active)}
-          description="Sedang dapat digunakan member"
-          icon={CheckCircle2}
-          tone="bg-emerald-50 text-emerald-700"
-        />
-        <StatCard
-          title="Sudah Digunakan"
-          value={String(stats.redeemed)}
-          description="Pembayaran berhasil dan promo ditebus"
-          icon={Tag}
-          tone="bg-sky-50 text-sky-700"
-        />
-        <StatCard
-          title="Reservasi Berjalan"
-          value={String(stats.reserved)}
-          description="Menunggu pembayaran atau verifikasi"
-          icon={Clock3}
-          tone="bg-amber-50 text-amber-700"
-        />
-      </section>
+      {/* 2 TABS: PROMO & RIWAYAT */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Menu Promo dan Riwayat"
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1"
+        >
+          <button
+            id="tab-promos"
+            type="button"
+            role="tab"
+            aria-label="Daftar Promo"
+            aria-selected={activeTab === "promos"}
+            aria-controls="panel-promos"
+            onClick={() => setActiveTab("promos")}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition ${
+              activeTab === "promos"
+                ? "bg-white text-[#260047] shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <TicketPercent size={13} />
+            <span>Daftar Promo</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                activeTab === "promos"
+                  ? "bg-violet-100 text-violet-800"
+                  : "bg-slate-200/80 text-slate-600"
+              }`}
+            >
+              {initialPromos.length}
+            </span>
+          </button>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_4px_18px_rgba(31,22,55,.035)]">
-        <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:p-5">
-          <div>
-            <h2 className="text-sm font-extrabold text-slate-900">
-              Daftar Kode Promo
-            </h2>
-            <p className="mt-1 text-[11px] text-slate-400">
-              Kelola diskon persentase maupun potongan nominal.
-            </p>
-          </div>
-
-          <div className="relative w-full sm:max-w-xs">
-            <Search
-              size={16}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Cari kode atau deskripsi..."
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-2 focus:ring-violet-100"
-              style={{ paddingLeft: "2.5rem", paddingRight: "0.75rem" }}
-              aria-label="Cari kode promo atau kelas"
-            />
-          </div>
+          <button
+            id="tab-history"
+            type="button"
+            role="tab"
+            aria-label="Riwayat"
+            aria-selected={activeTab === "history"}
+            aria-controls="panel-history"
+            onClick={() => setActiveTab("history")}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition ${
+              activeTab === "history"
+                ? "bg-white text-[#260047] shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <History size={13} />
+            <span>Riwayat</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                activeTab === "history"
+                  ? "bg-violet-100 text-violet-800"
+                  : "bg-slate-200/80 text-slate-600"
+              }`}
+            >
+              {initialRedemptions.length}
+            </span>
+          </button>
         </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] border-collapse text-left">
-            <thead>
-              <tr className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="px-5 py-3.5">Kode Promo</th>
-                <th className="px-5 py-3.5">Berlaku Untuk</th>
-                <th className="px-5 py-3.5">Potongan</th>
-                <th className="px-5 py-3.5">Masa Berlaku</th>
-                <th className="px-5 py-3.5">Penggunaan</th>
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredPromos.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-5 py-14 text-center">
-                    <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-50 text-violet-700">
-                      <TicketPercent size={22} />
-                    </span>
-                    <p className="mt-3 text-sm font-bold text-slate-700">
-                      {initialPromos.length === 0
-                        ? "Belum Ada Kode Promo"
-                        : "Kode Promo Tidak Ditemukan"}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">
-                      {initialPromos.length === 0
-                        ? "Buat kode promo pertama untuk mulai memberikan diskon kelas."
-                        : "Coba gunakan kata kunci pencarian lain."}
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                filteredPromos.map((promo) => {
-                  const status = getPromoStatus(promo);
-                  const used =
-                    Number(promo.redeemed_count || 0) +
-                    Number(promo.reserved_count || 0);
-                  const hasHistory =
-                    Number(promo.linked_order_count || 0) > 0 ||
-                    Number(promo.redemption_history_count || 0) > 0 ||
-                    used > 0;
-
-                  return (
-                    <tr key={promo.id} className="align-top transition hover:bg-slate-50/70">
-                      <td className="px-5 py-4">
-                        <p className="font-mono text-xs font-extrabold tracking-wide text-[#260047]">
-                          {promo.code}
-                        </p>
-                        <p className="mt-1 max-w-[230px] text-[10px] leading-4 text-slate-400">
-                          {promo.description || "Tanpa deskripsi"}
-                        </p>
-                        <p className="mt-1 text-[10px] text-slate-400">
-                          Min. {formatMoney(promo.min_purchase)}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4">
-                        {promo.applies_to_all ? (
-                          <span className="inline-flex rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-bold text-[#260047]">
-                            Semua kelas
-                          </span>
-                        ) : (
-                          <span className="inline-flex max-w-[190px] rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold leading-4 text-sky-800">
-                            {promo.course_title || "Kelas tidak tersedia"}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-5 py-4">
-                        <p className="text-xs font-bold text-slate-800">
-                          {discountLabel(promo)}
-                        </p>
-                        <p className="mt-1 text-[10px] text-slate-400">
-                          {promo.discount_type === "percentage"
-                            ? "Persentase"
-                            : "Nominal tetap"}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4">
-                        <p className="text-[11px] font-medium text-slate-700">
-                          {formatDate(promo.starts_at)}
-                        </p>
-                        <p className="mt-1 text-[10px] text-slate-400">
-                          s/d {formatDate(promo.expires_at)}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4">
-                        <p className="text-xs font-bold text-slate-800">
-                          {used.toLocaleString("id-ID")}
-                          {promo.max_uses
-                            ? ` / ${Number(promo.max_uses).toLocaleString("id-ID")}`
-                            : ""}
-                        </p>
-                        <p className="mt-1 text-[10px] text-slate-400">
-                          {Number(promo.redeemed_count || 0)} terpakai ·{" "}
-                          {Number(promo.reserved_count || 0)} reservasi
-                        </p>
-                        {promo.max_uses_per_user && (
-                          <p className="mt-1 text-[10px] text-slate-400">
-                            Maks. {promo.max_uses_per_user} per member
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-5 py-4">
-                        <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${status.className}`}>
-                          {status.label}
-                        </span>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditForm(promo)}
-                            title="Edit kode promo"
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700"
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleStatusChange(promo)}
-                            disabled={isPending && pendingPromoId === promo.id}
-                            title={promo.is_active ? "Nonaktifkan promo" : "Aktifkan promo"}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50"
-                          >
-                            <Power size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(promo)}
-                            disabled={hasHistory}
-                            title={
-                              hasHistory
-                                ? "Promo memiliki riwayat; nonaktifkan saja agar data transaksi tetap tersimpan."
-                                : "Hapus kode promo"
-                            }
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-30"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_4px_18px_rgba(31,22,55,.035)]">
-        <div className="flex items-center gap-3 border-b border-slate-100 p-4 sm:p-5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
-            <History size={18} />
-          </span>
-          <div>
-            <h2 className="text-sm font-extrabold text-slate-900">
-              Riwayat Penggunaan Promo
-            </h2>
-            <p className="mt-1 text-[11px] text-slate-400">
-              Reservasi dihitung final ketika invoice berubah menjadi paid.
-            </p>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-left">
-            <thead>
-              <tr className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="px-5 py-3.5">Kode / Invoice</th>
-                <th className="px-5 py-3.5">Member</th>
-                <th className="px-5 py-3.5">Potongan</th>
-                <th className="px-5 py-3.5">Waktu</th>
-                <th className="px-5 py-3.5">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {initialRedemptions.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-10 text-center">
-                    <p className="text-xs text-slate-400">
-                      Belum ada riwayat penggunaan kode promo.
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                initialRedemptions.map((item) => {
-                  const status = redemptionStatus(item.redemption_status);
-                  return (
-                    <tr key={item.id}>
-                      <td className="px-5 py-3.5">
-                        <p className="font-mono text-[11px] font-bold text-[#260047]">
-                          {item.promo_code}
-                        </p>
-                        <p className="mt-1 text-[10px] text-slate-400">
-                          {item.invoice_number}
-                        </p>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <p className="text-[11px] font-semibold text-slate-700">
-                          {item.member_name || "Member"}
-                        </p>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <p className="text-[11px] font-bold text-emerald-700">
-                          -{formatMoney(item.discount)}
-                        </p>
-                        <p className="mt-1 text-[10px] text-slate-400">
-                          Total {formatMoney(item.total)}
-                        </p>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <p className="text-[10px] text-slate-600">
-                          Reservasi: {formatDateTime(item.reserved_at)}
-                        </p>
-                        {item.redeemed_at && (
-                          <p className="mt-1 text-[10px] text-slate-400">
-                            Terpakai: {formatDateTime(item.redeemed_at)}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${status.className}`}>
-                          {status.label}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <div className="flex items-start gap-2 rounded-xl border border-violet-100 bg-violet-50/60 p-4 text-[11px] leading-5 text-violet-900">
-        <Users size={16} className="mt-0.5 shrink-0" />
-        <p>
-          Kode promo berlaku untuk checkout kelas. Kuota yang sedang
-          direservasi akan dilepas setelah masa reservasi 24 jam berakhir,
-          kecuali pembayaran sudah berhasil dan promo berubah menjadi
-          <strong> Terpakai</strong>.
-        </p>
       </div>
+
+      {/* TAB 1: DAFTAR KODE PROMO */}
+      {activeTab === "promos" && (
+        <section
+          id="panel-promos"
+          role="tabpanel"
+          aria-labelledby="tab-promos"
+          className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_4px_18px_rgba(31,22,55,.035)]"
+        >
+          <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-4 sm:p-5 lg:flex-row lg:items-center">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+                <TicketPercent size={17} />
+              </span>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Daftar Kode Promo
+                </h2>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Kelola diskon persentase maupun potongan nominal.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative w-full sm:w-64">
+                <Search
+                  size={15}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Cari kode atau deskripsi..."
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-xs text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-2 focus:ring-violet-100"
+                  style={{ paddingLeft: 40, paddingRight: 12 }}
+                  aria-label="Cari kode promo atau kelas"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={openCreateForm}
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#260047] px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#3B1260]"
+              >
+                <Plus size={15} />
+                <span>Tambah Promo</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[920px] border-collapse text-left">
+              <thead>
+                <tr className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="px-5 py-3.5">Kode Promo</th>
+                  <th className="px-5 py-3.5">Berlaku Untuk</th>
+                  <th className="px-5 py-3.5">Potongan</th>
+                  <th className="px-5 py-3.5">Masa Berlaku</th>
+                  <th className="px-5 py-3.5">Penggunaan</th>
+                  <th className="px-5 py-3.5">Status</th>
+                  <th className="px-5 py-3.5 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredPromos.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-5 py-14 text-center">
+                      <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-50 text-violet-700">
+                        <TicketPercent size={20} />
+                      </span>
+                      <p className="mt-3 text-xs font-bold text-slate-700">
+                        {initialPromos.length === 0
+                          ? "Belum Ada Kode Promo"
+                          : "Kode Promo Tidak Ditemukan"}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        {initialPromos.length === 0
+                          ? "Buat kode promo pertama untuk mulai memberikan diskon kelas."
+                          : "Coba gunakan kata kunci pencarian lain."}
+                      </p>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredPromos.map((promo) => {
+                    const status = getPromoStatus(promo);
+                    const used =
+                      Number(promo.redeemed_count || 0) +
+                      Number(promo.reserved_count || 0);
+                    const hasHistory =
+                      Number(promo.linked_order_count || 0) > 0 ||
+                      Number(promo.redemption_history_count || 0) > 0 ||
+                      used > 0;
+
+                    return (
+                      <tr key={promo.id} className="align-middle transition hover:bg-slate-50/70">
+                        <td className="px-5 py-3.5">
+                          <p className="font-mono text-xs font-bold tracking-wide text-[#260047]">
+                            {promo.code}
+                          </p>
+                          {promo.description && (
+                            <p className="mt-0.5 max-w-[200px] truncate text-[11px] text-slate-500">
+                              {promo.description}
+                            </p>
+                          )}
+                          <p className="mt-0.5 text-[10px] text-slate-400">
+                            Min. {formatMoney(promo.min_purchase)}
+                          </p>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {promo.applies_to_all ? (
+                            <span className="inline-flex rounded-full bg-violet-50 px-2.5 py-1 text-[10px] font-semibold text-[#260047]">
+                              Semua kelas
+                            </span>
+                          ) : (
+                            <span className="inline-flex max-w-[190px] rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-semibold leading-4 text-sky-700">
+                              {promo.course_title || "Kelas tidak tersedia"}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <p className="text-xs font-bold text-slate-800">
+                            {discountLabel(promo)}
+                          </p>
+                          <p className="mt-0.5 text-[10px] text-slate-400">
+                            {promo.discount_type === "percentage"
+                              ? "Persentase"
+                              : "Nominal tetap"}
+                          </p>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <p className="text-[11px] font-medium text-slate-700">
+                            {promo.starts_at ? formatDate(promo.starts_at) : "Langsung aktif"}
+                          </p>
+                          <p className="mt-0.5 text-[10px] text-slate-400">
+                            s/d {promo.expires_at ? formatDate(promo.expires_at) : "Tanpa batas"}
+                          </p>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <p className="text-xs font-bold text-slate-800">
+                            {used}
+                            {promo.max_uses ? ` / ${promo.max_uses}` : ""}
+                          </p>
+                          <p className="mt-0.5 text-[10px] text-slate-400">
+                            {Number(promo.redeemed_count || 0)} terpakai · {Number(promo.reserved_count || 0)} reservasi
+                          </p>
+                          {promo.max_uses_per_user && (
+                            <p className="mt-0.5 text-[10px] text-slate-400">
+                              Maks. {promo.max_uses_per_user} per member
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${status.className}`}>
+                            {status.label}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditForm(promo)}
+                              title="Edit kode promo"
+                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleStatusChange(promo)}
+                              disabled={isPending && pendingPromoId === promo.id}
+                              title={promo.is_active ? "Nonaktifkan promo" : "Aktifkan promo"}
+                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50"
+                            >
+                              <Power size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(promo)}
+                              disabled={hasHistory}
+                              title={
+                                hasHistory
+                                  ? "Promo memiliki riwayat; nonaktifkan saja agar data transaksi tetap tersimpan."
+                                  : "Hapus kode promo"
+                              }
+                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-30"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* TAB 2: RIWAYAT PENGGUNAAN PROMO */}
+      {activeTab === "history" && (
+        <section
+          id="panel-history"
+          role="tabpanel"
+          aria-labelledby="tab-history"
+          className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_4px_18px_rgba(31,22,55,.035)]"
+        >
+          <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-4 sm:p-5 lg:flex-row lg:items-center">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+                <History size={17} />
+              </span>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Riwayat Penggunaan Promo
+                </h2>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Reservasi dihitung final ketika invoice berubah menjadi paid.
+                </p>
+              </div>
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search
+                size={15}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                value={historySearch}
+                onChange={(event) => setHistorySearch(event.target.value)}
+                placeholder="Cari kode, invoice, member..."
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-xs text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-2 focus:ring-violet-100"
+                style={{ paddingLeft: 40, paddingRight: 12 }}
+                aria-label="Cari riwayat penggunaan promo"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] border-collapse text-left">
+              <thead>
+                <tr className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="px-5 py-3.5">Kode / Invoice</th>
+                  <th className="px-5 py-3.5">Member</th>
+                  <th className="px-5 py-3.5">Potongan</th>
+                  <th className="px-5 py-3.5">Waktu</th>
+                  <th className="px-5 py-3.5">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredRedemptions.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-14 text-center">
+                      <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                        <History size={20} />
+                      </span>
+                      <p className="mt-3 text-xs font-bold text-slate-700">
+                        {initialRedemptions.length === 0
+                          ? "Belum Ada Riwayat Promo"
+                          : "Riwayat Tidak Ditemukan"}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        {initialRedemptions.length === 0
+                          ? "Penggunaan kode promo oleh member akan tercatat di sini."
+                          : "Coba gunakan kata kunci pencarian lain."}
+                      </p>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredRedemptions.map((item) => {
+                    const status = redemptionStatus(item.redemption_status);
+                    return (
+                      <tr key={item.id} className="transition hover:bg-slate-50/70">
+                        <td className="px-5 py-3.5">
+                          <p className="font-mono text-xs font-bold text-[#260047]">
+                            {item.promo_code}
+                          </p>
+                          <p className="mt-0.5 text-[10px] text-slate-400">
+                            {item.invoice_number}
+                          </p>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <p className="text-xs font-semibold text-slate-700">
+                            {item.member_name || "Member"}
+                          </p>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <p className="text-xs font-bold text-emerald-700">
+                            -{formatMoney(item.discount)}
+                          </p>
+                          <p className="mt-0.5 text-[10px] text-slate-400">
+                            Total {formatMoney(item.total)}
+                          </p>
+                        </td>
+                        <td className="px-5 py-3.5 text-[11px] text-slate-500">
+                          {formatDateTime(item.redeemed_at || item.reserved_at)}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${status.className}`}>
+                            {status.label}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {formOpen && (
         <div
@@ -1123,14 +1132,14 @@ export default function PromoManager({
                   type="button"
                   onClick={closeForm}
                   disabled={isPending}
-                  className="h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                  className="h-9 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={isPending}
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#260047] px-5 text-sm font-semibold text-white transition hover:bg-[#3B1260] disabled:opacity-60"
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-[#260047] px-4 text-xs font-semibold text-white transition hover:bg-[#3B1260] disabled:opacity-60"
                 >
                   {isPending ? "Menyimpan..." : editingPromo ? "Simpan Perubahan" : "Buat Kode Promo"}
                 </button>
@@ -1164,7 +1173,7 @@ export default function PromoManager({
                 type="button"
                 onClick={() => setDeleteTarget(null)}
                 disabled={isPending}
-                className="h-10 rounded-xl border border-slate-200 px-4 text-xs font-bold text-slate-600"
+                className="h-9 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
               >
                 Batal
               </button>
@@ -1172,7 +1181,7 @@ export default function PromoManager({
                 type="button"
                 onClick={handleDelete}
                 disabled={isPending}
-                className="h-10 rounded-xl bg-rose-600 px-4 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+                className="h-9 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60"
               >
                 {isPending ? "Menghapus..." : "Ya, Hapus"}
               </button>

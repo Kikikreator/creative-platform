@@ -12,8 +12,6 @@ import {
   ChevronDown,
   Clock3,
   CalendarDays,
-  CreditCard,
-  FileText,
   Landmark,
   ReceiptText,
   Search,
@@ -82,8 +80,10 @@ type Props = {
   error: string | null;
 };
 
-type ActiveTab = "earnings" | "withdrawals";
+type ActiveTab = "general" | "earnings" | "withdrawals";
 type PeriodKey = "today" | "7d" | "30d" | "90d" | "12m" | "custom";
+type ChartPeriodKey = "3m" | "6m" | "12m";
+type ChartMode = "general" | "split";
 
 type DateRange = {
   start: Date;
@@ -95,6 +95,8 @@ type ChartBucket = {
   label: string;
   start: Date;
   end: Date;
+  generalTotal: number;
+  orderCount: number;
   mentor: number;
   platform: number;
   total: number;
@@ -108,6 +110,16 @@ const PERIOD_LABELS: Record<PeriodKey, string> = {
   "12m": "12 bulan terakhir",
   custom: "Rentang khusus",
 };
+
+const CHART_PERIOD_OPTIONS: Array<{
+  key: ChartPeriodKey;
+  label: string;
+  months: number;
+}> = [
+  { key: "3m", label: "3 bulan", months: 3 },
+  { key: "6m", label: "6 bulan", months: 6 },
+  { key: "12m", label: "1 tahun", months: 12 },
+];
 
 function toDateInputValue(date: Date) {
   const year = date.getFullYear();
@@ -144,120 +156,73 @@ function formatRangeDate(value: Date) {
   }).format(value);
 }
 
-function formatShortDate(value: Date) {
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "numeric",
-    month: "short",
-  }).format(value);
-}
-
-function buildChartBuckets(
+function buildMonthlyChartBuckets(
   range: DateRange,
+  orders: RevenueOrder[],
   earnings: RevenueEarning[],
 ): ChartBucket[] {
-  const firstDay = new Date(
+  const firstMonth = new Date(
     range.start.getFullYear(),
     range.start.getMonth(),
-    range.start.getDate(),
+    1,
+    0,
+    0,
+    0,
+    0,
   );
-  const lastDay = new Date(
+  const lastMonth = new Date(
     range.end.getFullYear(),
     range.end.getMonth(),
-    range.end.getDate(),
+    1,
+    0,
+    0,
+    0,
+    0,
   );
-  const dayCount =
-    Math.round((lastDay.getTime() - firstDay.getTime()) / 86400000) + 1;
 
   const slots: Array<{ key: string; label: string; start: Date; end: Date }> = [];
 
-  if (dayCount <= 1) {
-    for (let hour = 0; hour < 24; hour += 4) {
-      const start = new Date(firstDay);
-      start.setHours(hour, 0, 0, 0);
-      const end = new Date(firstDay);
-      end.setHours(hour + 4, 0, 0, -1);
-      slots.push({
-        key: `hour-${hour}`,
-        label: `${String(hour).padStart(2, "0")}.00`,
-        start,
-        end,
-      });
-    }
-  } else if (dayCount <= 14) {
-    for (
-      let cursor = new Date(firstDay);
-      cursor <= lastDay;
-      cursor.setDate(cursor.getDate() + 1)
-    ) {
-      const start = new Date(cursor);
-      const end = new Date(cursor);
-      end.setHours(23, 59, 59, 999);
-      slots.push({
-        key: `day-${toDateInputValue(start)}`,
-        label: formatShortDate(start),
-        start,
-        end,
-      });
-    }
-  } else if (dayCount <= 60) {
-    for (
-      let cursor = new Date(firstDay);
-      cursor <= lastDay;
-    ) {
-      const start = new Date(cursor);
-      const end = new Date(cursor);
-      end.setDate(end.getDate() + 6);
-      end.setHours(23, 59, 59, 999);
-      if (end > lastDay) {
-        end.setTime(lastDay.getTime());
-        end.setHours(23, 59, 59, 999);
-      }
+  for (
+    let cursor = new Date(firstMonth);
+    cursor <= lastMonth;
+    cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1)
+  ) {
+    const monthStart = new Date(cursor);
+    const monthEnd = new Date(
+      cursor.getFullYear(),
+      cursor.getMonth() + 1,
+      0,
+      23,
+      59,
+      59,
+      999,
+    );
+    const start =
+      monthStart < range.start ? new Date(range.start) : monthStart;
+    const end = monthEnd > range.end ? new Date(range.end) : monthEnd;
 
-      slots.push({
-        key: `week-${toDateInputValue(start)}`,
-        label: `${formatShortDate(start)}–${formatShortDate(end)}`,
-        start,
-        end,
-      });
-
-      cursor = new Date(end);
-      cursor.setDate(cursor.getDate() + 1);
-      cursor.setHours(0, 0, 0, 0);
-    }
-  } else {
-    for (
-      let cursor = new Date(firstDay.getFullYear(), firstDay.getMonth(), 1);
-      cursor <= lastDay;
-      cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1)
-    ) {
-      const monthStart = new Date(cursor);
-      const monthEnd = new Date(
-        cursor.getFullYear(),
-        cursor.getMonth() + 1,
-        0,
-        23,
-        59,
-        59,
-        999,
-      );
-      const start =
-        monthStart < range.start ? new Date(range.start) : monthStart;
-      const end = monthEnd > range.end ? new Date(range.end) : monthEnd;
-
-      slots.push({
-        key: `month-${cursor.getFullYear()}-${cursor.getMonth()}`,
-        label: new Intl.DateTimeFormat("id-ID", {
-          month: "short",
-          year: "2-digit",
-        }).format(cursor),
-        start,
-        end,
-      });
-    }
+    slots.push({
+      key: `month-${cursor.getFullYear()}-${cursor.getMonth()}`,
+      label: new Intl.DateTimeFormat("id-ID", {
+        month: "short",
+        year: "2-digit",
+      }).format(cursor),
+      start,
+      end,
+    });
   }
 
   return slots.map((slot) => {
-    const rows = earnings.filter((item) => {
+    const orderRows = orders.filter((order) => {
+      const createdAt = new Date(order.created_at).getTime();
+      return (
+        Number.isFinite(createdAt) &&
+        createdAt >= slot.start.getTime() &&
+        createdAt <= slot.end.getTime()
+      );
+    });
+
+    const earningRows = earnings.filter((item) => {
       const createdAt = new Date(item.created_at).getTime();
       return (
         Number.isFinite(createdAt) &&
@@ -266,17 +231,24 @@ function buildChartBuckets(
       );
     });
 
-    const mentor = rows.reduce(
+    const generalTotal = orderRows.reduce(
+      (sum, order) => sum + (Number(order.total) || 0),
+      0,
+    );
+
+    const mentor = earningRows.reduce(
       (sum, item) => sum + (Number(item.mentor_amount) || 0),
       0,
     );
-    const platform = rows.reduce(
+    const platform = earningRows.reduce(
       (sum, item) => sum + (Number(item.platform_amount) || 0),
       0,
     );
 
     return {
       ...slot,
+      generalTotal,
+      orderCount: orderRows.length,
       mentor,
       platform,
       total: mentor + platform,
@@ -372,8 +344,9 @@ export default function RevenueDashboard({
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>("earnings");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("general");
   const [searchTerm, setSearchTerm] = useState("");
+  const [selectedOrder, setSelectedOrder] = useState<RevenueOrder | null>(null);
   const [selectedEarning, setSelectedEarning] = useState<RevenueEarning | null>(null);
   const [selectedWithdrawal, setSelectedWithdrawal] = useState<RevenueWithdrawal | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -381,6 +354,8 @@ export default function RevenueDashboard({
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
   const [period, setPeriod] = useState<PeriodKey>("12m");
+  const [chartPeriod, setChartPeriod] = useState<ChartPeriodKey>("6m");
+  const [chartMode, setChartMode] = useState<ChartMode>("general");
   const [dateFilterOpen, setDateFilterOpen] = useState(false);
 
   const initialToday = new Date();
@@ -529,15 +504,119 @@ export default function RevenueDashboard({
     0,
   );
 
+  const chartDateRange = useMemo<DateRange>(() => {
+    const now = new Date();
+    const months =
+      chartPeriod === "3m" ? 3 : chartPeriod === "6m" ? 6 : 12;
+    const start = new Date(
+      now.getFullYear(),
+      now.getMonth() - (months - 1),
+      1,
+      0,
+      0,
+      0,
+      0,
+    );
+    const end = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      23,
+      59,
+      59,
+      999,
+    );
+    return { start, end };
+  }, [chartPeriod]);
+
+  const chartDateRangeText = `${formatRangeDate(chartDateRange.start)} – ${formatRangeDate(chartDateRange.end)}`;
+
+  const earningsByOrderId = useMemo(() => {
+    const map = new Map<string, RevenueEarning[]>();
+    for (const item of availableEarnings) {
+      const list = map.get(item.order_id);
+      if (list) {
+        list.push(item);
+      } else {
+        map.set(item.order_id, [item]);
+      }
+    }
+    return map;
+  }, [availableEarnings]);
+
+  const chartOrdersInRange = useMemo(
+    () =>
+      orders.filter((order) => isWithinRange(order.created_at, chartDateRange)),
+    [orders, chartDateRange],
+  );
+
+  const chartGeneralTotal = useMemo(
+    () =>
+      chartOrdersInRange.reduce(
+        (sum, order) => sum + (Number(order.total) || 0),
+        0,
+      ),
+    [chartOrdersInRange],
+  );
+
+  const chartEarningsInRange = useMemo(
+    () =>
+      availableEarnings.filter((item) =>
+        isWithinRange(item.created_at, chartDateRange),
+      ),
+    [availableEarnings, chartDateRange],
+  );
+
+  const chartTotalLedger = useMemo(
+    () =>
+      chartEarningsInRange.reduce(
+        (sum, item) =>
+          sum +
+          (Number(item.mentor_amount) || 0) +
+          (Number(item.platform_amount) || 0),
+        0,
+      ),
+    [chartEarningsInRange],
+  );
+
   const chartBuckets = useMemo(
-    () => buildChartBuckets(dateRange, availableEarningsInRange),
-    [dateRange, availableEarningsInRange],
+    () =>
+      buildMonthlyChartBuckets(
+        chartDateRange,
+        chartOrdersInRange,
+        chartEarningsInRange,
+      ),
+    [chartDateRange, chartOrdersInRange, chartEarningsInRange],
   );
 
   const maxChartBucket = Math.max(
-    ...chartBuckets.map((item) => item.total),
+    ...chartBuckets.map((item) =>
+      chartMode === "general" ? item.generalTotal : item.total,
+    ),
     1,
   );
+
+  const filteredOrders = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    if (!query) return ordersInRange;
+
+    return ordersInRange.filter((order) => {
+      const participant = profileMap.get(order.user_id) || "Peserta";
+      const hasSplit = (earningsByOrderId.get(order.id)?.length ?? 0) > 0;
+      const category = hasSplit ? "ada pembagian hasil" : "pendapatan langsung";
+      const haystack = [
+        participant,
+        order.invoice_number,
+        order.id,
+        order.status,
+        category,
+      ]
+        .join(" ")
+        .toLowerCase();
+
+      return haystack.includes(query);
+    });
+  }, [earningsByOrderId, ordersInRange, profileMap, searchTerm]);
 
   const filteredEarnings = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -587,10 +666,11 @@ export default function RevenueDashboard({
   }, [profileMap, searchTerm, withdrawalsInRange]);
 
   useEffect(() => {
-    if (!selectedEarning && !selectedWithdrawal) return;
+    if (!selectedOrder && !selectedEarning && !selectedWithdrawal) return;
 
     function handleEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        setSelectedOrder(null);
         setSelectedEarning(null);
         setSelectedWithdrawal(null);
       }
@@ -598,7 +678,7 @@ export default function RevenueDashboard({
 
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [selectedEarning, selectedWithdrawal]);
+  }, [selectedOrder, selectedEarning, selectedWithdrawal]);
 
   async function reviewWithdrawal(
     item: RevenueWithdrawal,
@@ -940,183 +1020,198 @@ export default function RevenueDashboard({
       <section className="overflow-hidden rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_8px_30px_rgba(29,20,54,0.045)] sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            
             <h3 className="mt-1 text-base font-bold text-[#241638]">
-              Grafik pembagian hasil
+              {chartMode === "general"
+                ? "Grafik pendapatan umum"
+                : "Grafik pembagian hasil"}
             </h3>
             <p className="mt-1 max-w-2xl text-[11px] leading-5 text-slate-500">
-              Perbandingan bagian mentor dan platform dari ledger berstatus
-              tersedia sesuai periode yang dipilih.
+              {chartMode === "general"
+                ? "Total pembayaran kelas berstatus paid per bulan sesuai rentang yang dipilih."
+                : "Perbandingan bagian mentor dan platform dari ledger berstatus tersedia sesuai rentang yang dipilih."}
             </p>
           </div>
 
-          <div className="rounded-xl bg-slate-50 px-3 py-2 text-[10px] font-semibold text-slate-500">
-            {dateRangeText}
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Pilih jenis grafik pendapatan"
+              className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1"
+            >
+              {(
+                [
+                  { key: "general", label: "Pendapatan umum" },
+                  { key: "split", label: "Pembagian hasil" },
+                ] as const
+              ).map((option) => {
+                const active = chartMode === option.key;
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setChartMode(option.key)}
+                    className={`rounded-lg px-3 py-1.5 text-[10px] font-bold transition ${
+                      active
+                        ? "bg-white text-[#241638] shadow-sm"
+                        : "text-slate-500 hover:text-[#241638]"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              role="group"
+              aria-label="Pilih rentang grafik pendapatan"
+              className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1"
+            >
+              {CHART_PERIOD_OPTIONS.map((option) => {
+                const active = chartPeriod === option.key;
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setChartPeriod(option.key)}
+                    className={`rounded-lg px-3 py-1.5 text-[10px] font-bold transition ${
+                      active
+                        ? "bg-[#260047] text-white shadow-sm"
+                        : "text-slate-600 hover:bg-white hover:text-[#241638]"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="rounded-xl bg-slate-50 px-3 py-2 text-[10px] font-semibold text-slate-500">
+              {chartDateRangeText}
+            </div>
           </div>
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
-          <span className="inline-flex items-center gap-2 text-[10px] font-semibold text-slate-600">
-            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" />
-            Bagian mentor
-          </span>
-          <span className="inline-flex items-center gap-2 text-[10px] font-semibold text-slate-600">
-            <span className="h-2.5 w-2.5 rounded-sm bg-violet-500" />
-            Bagian platform
-          </span>
-          <span className="ml-auto text-[10px] text-slate-400">
-            Total ledger:{" "}
-            <strong className="font-bold text-slate-700">
-              {currency(mentorAvailableTotal + platformAvailableTotal)}
-            </strong>
-          </span>
+          {chartMode === "general" ? (
+            <>
+              <span className="inline-flex items-center gap-2 text-[10px] font-semibold text-slate-600">
+                <span className="h-2.5 w-2.5 rounded-sm bg-[#260047]" />
+                Pendapatan umum (paid)
+              </span>
+              <span className="ml-auto text-[10px] text-slate-400">
+                Total pendapatan:{" "}
+                <strong className="font-bold text-slate-700">
+                  {currency(chartGeneralTotal)}
+                </strong>
+                {" · "}
+                {chartOrdersInRange.length.toLocaleString("id-ID")} pesanan
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="inline-flex items-center gap-2 text-[10px] font-semibold text-slate-600">
+                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" />
+                Bagian mentor
+              </span>
+              <span className="inline-flex items-center gap-2 text-[10px] font-semibold text-slate-600">
+                <span className="h-2.5 w-2.5 rounded-sm bg-violet-500" />
+                Bagian platform
+              </span>
+              <span className="ml-auto text-[10px] text-slate-400">
+                Total ledger:{" "}
+                <strong className="font-bold text-slate-700">
+                  {currency(chartTotalLedger)}
+                </strong>
+              </span>
+            </>
+          )}
         </div>
 
         <div className="mt-4 overflow-x-auto pb-2">
           <div
-            className="grid min-w-[520px] items-end gap-2 sm:min-w-0 sm:gap-4"
+            className={`grid items-end gap-2 sm:min-w-0 sm:gap-4 ${chartBuckets.length > 6 ? "min-w-[520px]" : "min-w-0"}`}
             style={{ gridTemplateColumns: `repeat(${chartBuckets.length}, minmax(0, 1fr))` }}
           >
-          {chartBuckets.map((month) => {
-            const totalHeight =
-              month.total > 0
-                ? Math.max(7, (month.total / maxChartBucket) * 100)
-                : 2;
+            {chartBuckets.map((month) => {
+              const value =
+                chartMode === "general" ? month.generalTotal : month.total;
 
-            const mentorHeight =
-              month.total > 0 ? (month.mentor / month.total) * 100 : 0;
+              const totalHeight =
+                value > 0
+                  ? Math.max(7, (value / maxChartBucket) * 100)
+                  : 2;
 
-            const platformHeight =
-              month.total > 0 ? (month.platform / month.total) * 100 : 0;
+              const mentorHeight =
+                month.total > 0 ? (month.mentor / month.total) * 100 : 0;
 
-            return (
-              <div
-                key={month.key}
-                className="flex min-w-0 flex-col items-center gap-2"
-              >
-                <span
-                  className="max-w-full truncate text-center text-[9px] font-semibold text-slate-500 sm:text-[10px]"
-                  title={currency(month.total)}
-                >
-                  {month.total > 0
-                    ? `Rp ${compactCurrency(month.total)}`
-                    : "—"}
-                </span>
+              const platformHeight =
+                month.total > 0 ? (month.platform / month.total) * 100 : 0;
 
+              return (
                 <div
-                  className="flex h-36 w-full items-end overflow-hidden rounded-xl bg-slate-50 p-1.5 sm:h-44 sm:p-2"
-                  title={`Mentor: ${currency(month.mentor)} · Platform: ${currency(month.platform)}`}
+                  key={month.key}
+                  className="flex min-w-0 flex-col items-center gap-2"
                 >
-                  <div
-                    className="flex w-full flex-col overflow-hidden rounded-lg transition-all duration-500"
-                    style={{ height: `${totalHeight}%` }}
+                  <span
+                    className="max-w-full truncate text-center text-[9px] font-semibold text-slate-500 sm:text-[10px]"
+                    title={currency(value)}
                   >
-                    <div
-                      className="w-full bg-violet-500 transition-all duration-500"
-                      style={{ height: `${platformHeight}%` }}
-                    />
-                    <div
-                      className="w-full bg-emerald-600 transition-all duration-500"
-                      style={{ height: `${mentorHeight}%` }}
-                    />
-                  </div>
-                </div>
+                    {value > 0 ? `Rp ${compactCurrency(value)}` : "—"}
+                  </span>
 
-                <span className="text-[10px] font-bold text-slate-500">
-                  {month.label}
-                </span>
-              </div>
-            );
-          })}
+                  <div
+                    className="flex h-36 w-full items-end overflow-hidden rounded-xl bg-slate-50 p-1.5 sm:h-44 sm:p-2"
+                    title={
+                      chartMode === "general"
+                        ? `Total: ${currency(month.generalTotal)} · ${month.orderCount} pesanan paid`
+                        : `Mentor: ${currency(month.mentor)} · Platform: ${currency(month.platform)}`
+                    }
+                  >
+                    {chartMode === "general" ? (
+                      <div
+                        className="w-full rounded-lg bg-[#260047] transition-all duration-500"
+                        style={{ height: `${totalHeight}%` }}
+                      />
+                    ) : (
+                      <div
+                        className="flex w-full flex-col overflow-hidden rounded-lg transition-all duration-500"
+                        style={{ height: `${totalHeight}%` }}
+                      >
+                        <div
+                          className="w-full bg-violet-500 transition-all duration-500"
+                          style={{ height: `${platformHeight}%` }}
+                        />
+                        <div
+                          className="w-full bg-emerald-600 transition-all duration-500"
+                          style={{ height: `${mentorHeight}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <span className="text-[10px] font-bold text-slate-500">
+                    {month.label}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {availableEarningsInRange.length === 0 && (
+        {chartMode === "general" && chartOrdersInRange.length === 0 && (
           <p className="mt-4 rounded-xl bg-slate-50 px-3 py-3 text-center text-[11px] text-slate-400">
-            Tidak ada ledger pembagian hasil berstatus tersedia pada periode
+            Tidak ada pembayaran kelas berstatus paid pada rentang yang dipilih.
+          </p>
+        )}
+
+        {chartMode === "split" && chartEarningsInRange.length === 0 && (
+          <p className="mt-4 rounded-xl bg-slate-50 px-3 py-3 text-center text-[11px] text-slate-400">
+            Tidak ada ledger pembagian hasil berstatus tersedia pada rentang
             yang dipilih.
           </p>
         )}
-      </section>
-
-      {/* Finance flow */}
-      <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_8px_30px_rgba(29,20,54,0.045)] sm:p-6">
-        <div>
-          <h3 className="text-sm font-bold text-[#241638]">
-            Alur pendapatan platform
-          </h3>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Urutan proses pembayaran kelas sampai dana mentor dicairkan.
-          </p>
-        </div>
-
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-          {[
-            {
-              number: "01",
-              title: "Peserta membayar",
-              detail: "Peserta menyelesaikan pembayaran kelas.",
-              icon: CreditCard,
-            },
-            {
-              number: "02",
-              title: "Pesanan paid",
-              detail: "Pembayaran tercatat sebagai berhasil.",
-              icon: ReceiptText,
-            },
-            {
-              number: "03",
-              title: "Pembagian hasil",
-              detail: "Ledger membagi hak mentor dan platform.",
-              icon: TrendingUp,
-            },
-            {
-              number: "04",
-              title: "Saldo mentor",
-              detail: "Bagian mentor menjadi dasar penarikan.",
-              icon: Wallet,
-            },
-            {
-              number: "05",
-              title: "Dana dibayarkan",
-              detail: "Admin memproses dan mengonfirmasi pencairan.",
-              icon: Landmark,
-            },
-          ].map((step, index) => {
-            const Icon = step.icon;
-
-            return (
-              <div
-                key={step.number}
-                className="relative rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[9px] font-bold tracking-wider text-violet-600">
-                    STEP {step.number}
-                  </span>
-                  <Icon size={16} className="text-violet-700" />
-                </div>
-                <p className="mt-3 text-[11px] font-bold text-slate-800">
-                  {step.title}
-                </p>
-                <p className="mt-1 text-[10px] leading-4 text-slate-500">
-                  {step.detail}
-                </p>
-                {index < 4 && (
-                  <ArrowRight
-                    size={13}
-                    className="absolute -right-2.5 top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-white text-violet-500 xl:block"
-                  />
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <p className="mt-4 text-[10px] leading-5 text-slate-400">
-          Catatan: pencairan mentor merupakan pembayaran atas hak mentor yang
-          tercatat di ledger, bukan pendapatan baru platform.
-        </p>
       </section>
 
       {/* Tabs */}
@@ -1128,15 +1223,38 @@ export default function RevenueDashboard({
               Aktivitas keuangan
             </h3>
             <p className="mt-1 text-[11px] text-slate-500">
-              Pilih pembagian hasil atau pengajuan penarikan mentor.
+              Pantau pendapatan umum, pembagian hasil, atau pengajuan penarikan mentor.
             </p>
           </div>
 
           <div
             role="tablist"
             aria-label="Aktivitas keuangan"
-            className="grid grid-cols-2 rounded-2xl border border-slate-200 bg-slate-100/80 p-1"
+            className="grid grid-cols-1 gap-1 rounded-2xl border border-slate-200 bg-slate-100/80 p-1 sm:grid-cols-3"
           >
+            <button
+              id="tab-general"
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "general"}
+              aria-controls="panel-general"
+              onClick={() => {
+                setActiveTab("general");
+                setSearchTerm("");
+              }}
+              className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 text-[10px] font-bold transition ${
+                activeTab === "general"
+                  ? "bg-white text-violet-900 shadow-sm"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Wallet size={14} />
+              Pendapatan umum
+              <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[9px]">
+                {ordersInRange.length}
+              </span>
+            </button>
+
             <button
               id="tab-earnings"
               type="button"
@@ -1184,6 +1302,186 @@ export default function RevenueDashboard({
             </button>
           </div>
         </div>
+
+        {/* General revenue tab */}
+        {activeTab === "general" && (
+          <div
+            id="panel-general"
+            role="tabpanel"
+            aria-labelledby="tab-general"
+            className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-[0_8px_30px_rgba(29,20,54,0.045)]"
+          >
+            <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <div>
+                <h4 className="text-sm font-bold text-[#241638]">
+                  Rincian pendapatan umum
+                </h4>
+                <p className="mt-1 text-[10px] text-slate-500">
+                  Semua transaksi pembayaran kelas berstatus paid pada periode
+                  yang dipilih, termasuk pendapatan langsung maupun yang
+                  memiliki pembagian hasil.
+                </p>
+              </div>
+
+              <label className="relative block w-full sm:max-w-xs">
+                <Search
+                  size={15}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-[11px] text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-violet-300 focus:bg-white focus:ring-2 focus:ring-violet-100"
+                  placeholder="Cari peserta, invoice, atau kategori..."
+                />
+              </label>
+            </div>
+
+            {filteredOrders.length === 0 ? (
+              <div className="px-5 py-14 text-center">
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                  <Wallet size={20} />
+                </span>
+                <p className="mt-3 text-xs font-semibold text-slate-600">
+                  {ordersInRange.length === 0
+                    ? "Belum ada pembayaran berstatus paid pada periode ini."
+                    : "Transaksi yang dicari tidak ditemukan."}
+                </p>
+                <p className="mt-1 text-[10px] text-slate-400">
+                  Semua pembayaran kelas yang sudah lunas akan muncul di sini.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Desktop table */}
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full min-w-[780px] border-collapse text-left">
+                    <thead>
+                      <tr className="bg-slate-50 text-[10px] font-semibold text-slate-400">
+                        <th className="px-5 py-3">Peserta & invoice</th>
+                        <th className="px-4 py-3">Tanggal pembayaran</th>
+                        <th className="px-4 py-3">Keterangan</th>
+                        <th className="px-4 py-3 text-right">Total bayar</th>
+                        <th className="px-5 py-3 text-right">Detail</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredOrders.slice(0, 100).map((order) => {
+                        const orderEarnings =
+                          earningsByOrderId.get(order.id) ?? [];
+                        const hasSplit = orderEarnings.length > 0;
+
+                        return (
+                          <tr
+                            key={order.id}
+                            className="transition hover:bg-violet-50/40"
+                          >
+                            <td className="px-5 py-4">
+                              <p className="text-[11px] font-bold text-slate-800">
+                                {profileMap.get(order.user_id) || "Peserta"}
+                              </p>
+                              <p className="mt-1 text-[10px] text-slate-500">
+                                {order.invoice_number || `ID ${order.id.slice(0, 8)}`}
+                              </p>
+                            </td>
+                            <td className="px-4 py-4">
+                              <p className="text-[10px] text-slate-600">
+                                {dateTime(order.created_at)}
+                              </p>
+                            </td>
+                            <td className="px-4 py-4">
+                              <span
+                                className={`inline-flex rounded-full border px-2.5 py-1 text-[9px] font-bold ${
+                                  hasSplit
+                                    ? "border-violet-100 bg-violet-50 text-violet-700"
+                                    : "border-emerald-100 bg-emerald-50 text-emerald-700"
+                                }`}
+                              >
+                                {hasSplit
+                                  ? "Ada pembagian hasil"
+                                  : "Pendapatan langsung"}
+                              </span>
+                            </td>
+                            <td className="px-4 py-4 text-right text-[11px] font-bold tabular-nums text-[#241638]">
+                              {currency(order.total)}
+                            </td>
+                            <td className="px-5 py-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedOrder(order)}
+                                className="rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-bold text-slate-600 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-800"
+                              >
+                                Detail
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile cards */}
+                <div className="divide-y divide-slate-100 md:hidden">
+                  {filteredOrders.slice(0, 100).map((order) => {
+                    const orderEarnings =
+                      earningsByOrderId.get(order.id) ?? [];
+                    const hasSplit = orderEarnings.length > 0;
+
+                    return (
+                      <button
+                        key={order.id}
+                        type="button"
+                        onClick={() => setSelectedOrder(order)}
+                        className="block w-full px-4 py-4 text-left transition hover:bg-violet-50/40"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-slate-800">
+                              {profileMap.get(order.user_id) || "Peserta"}
+                            </p>
+                            <p className="mt-1 truncate text-[10px] text-slate-500">
+                              {order.invoice_number || `ID ${order.id.slice(0, 8)}`}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-lg bg-violet-50 px-2 py-1 text-[9px] font-bold text-violet-700">
+                            Detail
+                          </span>
+                        </div>
+
+                        <div className="mt-3 flex items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[9px] font-bold ${
+                              hasSplit
+                                ? "border-violet-100 bg-violet-50 text-violet-700"
+                                : "border-emerald-100 bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            {hasSplit
+                              ? "Ada pembagian hasil"
+                              : "Pendapatan langsung"}
+                          </span>
+                          <p className="text-xs font-bold tabular-nums text-[#241638]">
+                            {currency(order.total)}
+                          </p>
+                        </div>
+
+                        <p className="mt-2 text-[9px] text-slate-400">
+                          {dateTime(order.created_at)}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="border-t border-slate-100 px-5 py-3 text-[10px] text-slate-400">
+                  Menampilkan maksimal 100 item dari {filteredOrders.length}{" "}
+                  hasil pencarian.
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Earnings tab */}
         {activeTab === "earnings" && (
@@ -1494,10 +1792,141 @@ export default function RevenueDashboard({
         )}
       </section>
 
-      {/* Data explanation */}
-      <div className="rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3">
-        
-      </div>
+      {/* Order detail modal */}
+      {selectedOrder && (() => {
+        const linkedEarnings = earningsByOrderId.get(selectedOrder.id) ?? [];
+        const linkedMentorTotal = linkedEarnings.reduce(
+          (sum, item) => sum + (Number(item.mentor_amount) || 0),
+          0,
+        );
+        const linkedPlatformTotal = linkedEarnings.reduce(
+          (sum, item) => sum + (Number(item.platform_amount) || 0),
+          0,
+        );
+
+        return (
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-[#16072b]/55 p-3 backdrop-blur-sm sm:p-5"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setSelectedOrder(null);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="order-detail-title"
+              className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-50 text-violet-800">
+                    <Wallet size={20} />
+                  </span>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-violet-700">
+                      Detail pendapatan umum
+                    </p>
+                    <h3
+                      id="order-detail-title"
+                      className="mt-1 text-base font-bold text-[#241638]"
+                    >
+                      Pembayaran kelas
+                    </h3>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrder(null)}
+                  className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  aria-label="Tutup detail pembayaran"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="mt-5 rounded-2xl bg-[#260047] p-4 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[10px] font-semibold text-white/65">
+                    Total pembayaran
+                  </p>
+                  <span className="rounded-full border border-emerald-300/30 bg-emerald-400/15 px-2.5 py-1 text-[9px] font-bold text-emerald-100">
+                    {statusLabel(selectedOrder.status)}
+                  </span>
+                </div>
+                <p className="mt-2 break-words text-2xl font-bold tracking-tight">
+                  {currency(selectedOrder.total)}
+                </p>
+                <p className="mt-2 text-[11px] text-white/80">
+                  {profileMap.get(selectedOrder.user_id) || "Peserta"}
+                </p>
+              </div>
+
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <DetailRow
+                  label="Nomor invoice"
+                  value={selectedOrder.invoice_number || "-"}
+                />
+                <DetailRow
+                  label="Tanggal pembayaran"
+                  value={dateTime(selectedOrder.created_at)}
+                />
+                <DetailRow
+                  label="ID pesanan"
+                  value={selectedOrder.id}
+                />
+                <DetailRow
+                  label="Kategori"
+                  value={
+                    linkedEarnings.length > 0
+                      ? "Ada pembagian hasil"
+                      : "Pendapatan langsung"
+                  }
+                />
+              </div>
+
+              {linkedEarnings.length > 0 ? (
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
+                    <p className="text-[10px] font-semibold text-emerald-700">
+                      Bagian mentor
+                    </p>
+                    <p className="mt-2 break-words text-lg font-bold text-emerald-800">
+                      {currency(linkedMentorTotal)}
+                    </p>
+                    <p className="mt-1 text-[9px] text-emerald-700">
+                      {linkedEarnings.length} item ledger
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-violet-100 bg-violet-50 p-4">
+                    <p className="text-[10px] font-semibold text-violet-700">
+                      Bagian platform
+                    </p>
+                    <p className="mt-2 break-words text-lg font-bold text-violet-800">
+                      {currency(linkedPlatformTotal)}
+                    </p>
+                    <p className="mt-1 text-[9px] text-violet-700">
+                      Alokasi sesuai ledger
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-[11px] text-emerald-800">
+                  Transaksi ini tidak memiliki pembagian hasil mentor sehingga
+                  masuk sebagai pendapatan langsung platform.
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                className="mt-5 h-11 w-full rounded-xl bg-[#260047] text-xs font-bold text-white transition hover:bg-[#35105b]"
+              >
+                Tutup detail
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Earning detail modal */}
       {selectedEarning && (
