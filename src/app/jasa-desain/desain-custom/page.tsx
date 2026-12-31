@@ -49,7 +49,7 @@ export default async function CustomDesignPage({ searchParams }: Props) {
       name: customLabel,
       slug: "custom-bebas",
       short_description: "Permintaan desain custom di luar paket layanan.",
-      description: null,
+      description: "",
       icon_key: "sparkles",
       sort_order: 999,
       is_active: true,

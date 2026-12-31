@@ -20,7 +20,6 @@ export default async function DesignerWorkspacePage({ searchParams }: Props) {
       loadError={data.loadError}
       initialView="all"
       initialProjectId={params.brief}
-      designerName={data.team.display_name}
       monthKey={period.key}
     />
   );
