@@ -24,7 +24,7 @@ export async function updateDesignerProjectProgress(formData: FormData) {
   if (error || !data?.success) return { success: false, message: workflowError(error, "Progres belum dapat diperbarui.") };
   revalidatePath("/jasa-desain/desainer");
   revalidatePath("/jasa-desain/desainer/kalender");
-  revalidatePath("/jasa-desain/desainer/pengiriman");
+  revalidatePath("/jasa-desain/admin/proyek");
   revalidatePath("/jasa-desain/proyek", "layout");
   return { success: true, message: "Progres proyek berhasil diperbarui." };
 }

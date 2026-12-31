@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { getDesignAdminContext } from "@/lib/jasa-desain/auth-server";
+import { finalBillingEligibility, type FinalBillingFields } from "@/lib/jasa-desain/final-billing";
 import InvoiceVerificationManager from "./verification-manager";
 
 export const metadata = { title: "Verifikasi Pembayaran | Admin Kiki Kreator" };
@@ -21,16 +22,16 @@ type InvoiceRecord = {
   verified_at: string | null;
 };
 
-type ProjectSummary = {
+type ProjectSummary = (FinalBillingFields & {
   project_code: string;
   customer_name: string;
   service_name_snapshot: string;
   total_amount: number;
   amount_paid: number;
   status: string;
-} | null;
+}) | null;
 
-type ProjectToInvoice = {
+type ProjectToInvoice = FinalBillingFields & {
   id: string;
   project_code: string;
   customer_name: string;
@@ -47,23 +48,20 @@ export default async function DesignInvoiceVerificationPage() {
 
   const supabase = context.supabase;
   const { data: approvedProjectsData, error: approvedProjectsError } = await supabase.from("design_orders")
-    .select("id,project_code,customer_name,service_name_snapshot,total_amount,amount_paid,status")
-    .eq("status", "waiting_final_payment")
-    .eq("payment_plan", "dp")
+    .select("id,project_code,customer_name,service_name_snapshot,total_amount,amount_paid,status,payment_plan,final_revision_fee,final_revision_note,final_legacy_balance,final_acc_confirmed_at")
+    .in("status", ["scheduled","in_progress","revision","on_hold","waiting_customer_review","waiting_final_payment","waiting_final_delivery"])
+    .is("final_acc_confirmed_at", null)
     .order("updated_at", { ascending: false })
     .limit(500);
   const approvedProjectIds = (approvedProjectsData ?? []).map((project) => project.id);
   const finalInvoiceLookup = approvedProjectIds.length
     ? await supabase.from("design_invoices")
-      .select("project_id")
-      .eq("invoice_type", "final")
+      .select("project_id,invoice_type,status,amount")
       .neq("status", "void")
       .in("project_id", approvedProjectIds)
-    : { data: [] as { project_id: string }[], error: null };
-  const finalInvoiceProjectIds = new Set((finalInvoiceLookup.data ?? []).map((invoice) => invoice.project_id));
-  const projectsToInvoice = ((approvedProjectsData ?? []) as ProjectToInvoice[]).filter((project) =>
-    !finalInvoiceProjectIds.has(project.id) && Number(project.total_amount) > Number(project.amount_paid),
-  );
+    : { data: [] as { project_id: string; invoice_type: string; status: string; amount: number }[], error: null };
+  const finalInvoiceProjectIds = new Set((finalInvoiceLookup.data ?? []).filter(i => i.invoice_type === "final").map((invoice) => invoice.project_id));
+  const projectsToInvoice = ((approvedProjectsData ?? []) as ProjectToInvoice[]).map(project => ({ ...project, ...finalBillingEligibility((finalInvoiceLookup.data ?? []).filter(i => i.project_id === project.id)) })).filter(project => project.initial_paid && !finalInvoiceProjectIds.has(project.id));
 
   const invoiceFields = "id,project_id,invoice_number,invoice_type,amount,status,due_date,proof_path,payment_method,payment_reference,created_at,verified_at";
   const [activeResult, pendingResult, historyResult] = await Promise.all([
@@ -88,7 +86,7 @@ export default async function DesignInvoiceVerificationPage() {
   async function enrichInvoice(invoice: InvoiceRecord) {
     const [{ data: project }, signed] = await Promise.all([
       db.from("design_orders")
-        .select("project_code,customer_name,service_name_snapshot,total_amount,amount_paid,status")
+        .select("project_code,customer_name,service_name_snapshot,total_amount,amount_paid,status,payment_plan,final_revision_fee,final_revision_note,final_legacy_balance,final_acc_confirmed_at")
         .eq("id", invoice.project_id)
         .maybeSingle(),
       invoice.proof_path

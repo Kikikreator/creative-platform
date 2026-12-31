@@ -153,9 +153,11 @@ export async function POST(request: Request) {
     const whatsappNormalized = normalizeWhatsApp(whatsapp);
     const email = String(body.email ?? "").trim().slice(0, 160);
     const businessName = String(body.businessName ?? "").trim().slice(0, 160);
-    const serviceId = String(body.serviceId ?? "");
+    const serviceId = String(body.serviceId ?? "").trim();
+    const customCategory = String(body.customCategory ?? "").trim().slice(0, 120);
     const packageId = body.packageId ? String(body.packageId) : null;
     const pricingMode = body.pricingMode === "custom" ? "custom" : "fixed";
+    const isFreeCustom = pricingMode === "custom" && !serviceId && customCategory.length >= 2;
     const preferredStartDateValue = String(body.preferredStartDate ?? "").trim();
     const preferredStartDate = preferredStartDateValue && validIsoDate(preferredStartDateValue) ? preferredStartDateValue : null;
     const publicCalendarOptIn = body.publicCalendarOptIn === true;
@@ -169,7 +171,9 @@ export async function POST(request: Request) {
     if (customerCity.length < 2) return NextResponse.json({ error: "Asal atau domisili wajib diisi." }, { status: 400 });
     if (whatsappNormalized.length < 10 || whatsappNormalized.length > 15) return NextResponse.json({ error: "Nomor WhatsApp tidak valid." }, { status: 400 });
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: "Format email tidak valid." }, { status: 400 });
-    if (!serviceId) return NextResponse.json({ error: "Layanan desain wajib dipilih." }, { status: 400 });
+    if (!serviceId && !isFreeCustom) {
+      return NextResponse.json({ error: "Layanan desain wajib dipilih atau tuliskan jenis desain custom." }, { status: 400 });
+    }
     if (briefJson.length > 16000) return NextResponse.json({ error: "Brief terlalu panjang. Ringkas informasi desain terlebih dahulu." }, { status: 400 });
     if (preferredStartDateValue && !preferredStartDate) return NextResponse.json({ error: "Tanggal mulai yang dipilih tidak valid." }, { status: 400 });
     const preferredCompletionDate = brief.preferred_completion_date;
@@ -184,20 +188,31 @@ export async function POST(request: Request) {
     const totalFileSize = referenceUploads.reduce((total, file) => total + file.fileSize, 0);
     if (totalFileSize > MAX_TOTAL_SIZE) return NextResponse.json({ error: "Total ukuran seluruh file referensi maksimal 25 MB." }, { status: 400 });
 
-    const { data: service, error: serviceError } = await db
-      .from("design_services")
-      .select("id,name,slug,is_active")
-      .eq("id", serviceId)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (serviceError || !service) return NextResponse.json({ error: "Layanan tidak tersedia. Silakan muat ulang katalog." }, { status: 400 });
-
-    const requiredKeys = [...(requiredBriefKeys[service.slug] ?? [])];
-    if (service.slug === "social-media-design" && brief.visual_style === "Lainnya / tulis sendiri") {
-      requiredKeys.push("visual_style_custom");
+    let service: { id: string; name: string; slug: string; is_active: boolean } | null = null;
+    if (serviceId) {
+      const { data, error: serviceError } = await db
+        .from("design_services")
+        .select("id,name,slug,is_active")
+        .eq("id", serviceId)
+        .eq("is_active", true)
+        .maybeSingle();
+      if (serviceError || !data) return NextResponse.json({ error: "Layanan tidak tersedia. Silakan muat ulang katalog." }, { status: 400 });
+      service = data as { id: string; name: string; slug: string; is_active: boolean };
     }
-    const missingBriefKey = requiredKeys.find((key) => !String(brief[key] ?? "").trim());
-    if (missingBriefKey) return NextResponse.json({ error: "Lengkapi seluruh pertanyaan wajib pada brief desain." }, { status: 400 });
+
+    if (isFreeCustom) {
+      if (!String(brief.kebutuhan_custom ?? "").trim() || !String(brief.purpose ?? "").trim()) {
+        return NextResponse.json({ error: "Lengkapi rincian kebutuhan dan tujuan desain custom terlebih dahulu." }, { status: 400 });
+      }
+      brief.kategori_custom = customCategory;
+    } else if (service) {
+      const requiredKeys = [...(requiredBriefKeys[service.slug] ?? [])];
+      if (service.slug === "social-media-design" && brief.visual_style === "Lainnya / tulis sendiri") {
+        requiredKeys.push("visual_style_custom");
+      }
+      const missingBriefKey = requiredKeys.find((key) => !String(brief[key] ?? "").trim());
+      if (missingBriefKey) return NextResponse.json({ error: "Lengkapi seluruh pertanyaan wajib pada brief desain." }, { status: 400 });
+    }
 
     if (referenceUploads.length && batchId) {
       const expectedPrefix = `order-pending/${batchId}/`;
@@ -220,11 +235,11 @@ export async function POST(request: Request) {
     }
 
     const payload = {
-      service_id: service.id,
+      service_id: service?.id ?? null,
       package_id: selectedPackage?.id ?? null,
       pricing_mode: pricingMode,
-      service_name_snapshot: service.name,
-      package_name_snapshot: selectedPackage?.name ?? "Custom Quotation",
+      service_name_snapshot: isFreeCustom ? customCategory : (service?.name ?? "Desain Custom"),
+      package_name_snapshot: selectedPackage?.name ?? (isFreeCustom ? "Desain Custom" : "Custom Quotation"),
       price_snapshot: selectedPackage?.price ?? null,
       output_summary_snapshot: selectedPackage?.output_summary ?? "Menunggu penawaran admin",
       estimated_days_snapshot: selectedPackage?.estimated_days ?? 0,
@@ -246,11 +261,32 @@ export async function POST(request: Request) {
       status: "submitted",
     };
 
-    const { data: created, error: insertError } = await db
+    let { data: created, error: insertError } = await db
       .from("design_order_requests")
       .insert(payload)
       .select("id,request_no,created_at")
       .single();
+
+    // Fallback aman jika kolom service_id di database masih NOT NULL
+    if (insertError && isFreeCustom && String(insertError.code ?? "") === "23502") {
+      const { data: fallbackService } = await db
+        .from("design_services")
+        .select("id")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (fallbackService?.id) {
+        const retry = await db
+          .from("design_order_requests")
+          .insert({ ...payload, service_id: fallbackService.id })
+          .select("id,request_no,created_at")
+          .single();
+        created = retry.data;
+        insertError = retry.error;
+      }
+    }
 
     if (insertError || !created) {
       console.error("Jasa desain order request insert failed:", insertError?.message);

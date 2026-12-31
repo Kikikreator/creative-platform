@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, FileImage, FileText, LoaderCircle, UploadCloud, X } from "lucide-react";
+import { CheckCircle2, FileText, LoaderCircle, UploadCloud, X } from "lucide-react";
 import styles from "./designer-file-upload.module.css";
 
 type Feedback = { kind: "success" | "error"; text: string } | null;
@@ -104,15 +104,7 @@ export default function DesignerFileUpload({ projectId }: { projectId: string })
 
   return (
     <div className={styles.uploadCard}>
-      <div className={styles.uploadIntro}>
-        <span className={styles.uploadIcon}><FileImage size={19}/></span>
-        <div>
-          <strong>Unggah preview desain</strong>
-          <p>Kirim hasil awal agar klien dapat memeriksa desain melalui portal proyek.</p>
-        </div>
-      </div>
-
-      <form onSubmit={submit}>
+      <form onSubmit={submit} style={{ display: "grid", gap: 12 }}>
         <input
           ref={inputRef}
           className={styles.nativeFileInput}
@@ -130,8 +122,8 @@ export default function DesignerFileUpload({ projectId }: { projectId: string })
         >
           <UploadCloud size={21}/>
           <span>
-            <strong>{file ? "Ganti file yang dipilih" : "Pilih file dari perangkat"}</strong>
-            <small>JPG, JPEG, PNG, WEBP, atau PDF · Maksimal 25 MB</small>
+            <strong>{file ? "Ganti file preview" : "Pilih file preview"}</strong>
+            <small>JPG, PNG, WEBP, atau PDF · Maks. 25 MB</small>
           </span>
         </button>
 
@@ -140,7 +132,7 @@ export default function DesignerFileUpload({ projectId }: { projectId: string })
             <span className={styles.selectedFileIcon}><FileText size={17}/></span>
             <span className={styles.selectedFileInfo}>
               <strong title={file.name}>{file.name}</strong>
-              <small>{fileSizeLabel(file.size)} · Siap diunggah</small>
+              <small>{fileSizeLabel(file.size)} · Siap dikirim</small>
             </span>
             <button type="button" onClick={clearSelection} disabled={busy} aria-label="Batalkan pilihan file"><X size={16}/></button>
           </div>
@@ -152,12 +144,9 @@ export default function DesignerFileUpload({ projectId }: { projectId: string })
               <small>Berhasil tersimpan</small>
             </span>
           </div>
-        ) : (
-          <p className={styles.noFile}>Belum ada file dipilih.</p>
-        )}
+        ) : null}
 
         <div className={styles.uploadFooter}>
-          <p>Preview tersedia di Portal Proyek → File desain klien setelah berhasil disimpan.</p>
           <button type="submit" disabled={!file || busy}>
             {busy ? <LoaderCircle size={16} className={styles.spin}/> : <UploadCloud size={16}/>}
             {busy ? "Mengunggah..." : "Kirim preview"}

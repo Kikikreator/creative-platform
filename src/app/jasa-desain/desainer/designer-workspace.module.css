@@ -666,16 +666,17 @@
 }
 .taskTable {
   width: 100%;
-  min-width: 850px;
+  min-width: 940px;
   table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
 }
-.tableColClient { width: 23%; }
-.tableColType { width: 21%; }
-.tableColProgress { width: 22%; }
-.tableColStatus { width: 18%; }
-.tableColAction { width: 16%; }
+.tableColClient { width: 20%; }
+.tableColType { width: 19%; }
+.tableColTarget { width: 14%; }
+.tableColProgress { width: 15%; }
+.tableColStatus { width: 13%; }
+.tableColAction { width: 19%; }
 .taskTable th {
   border-bottom: 1px solid #e5ece5;
   background: #f7faf7;
@@ -789,24 +790,40 @@
   font-size: 11px;
   line-height: 1.4;
 }
+.tableTargetDate {
+  display: inline-block;
+  color: #465748;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.tableActionGroup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .tableEditProgress {
   display: inline-flex;
-  min-height: 26px;
+  min-height: 36px;
   align-items: center;
-  gap: 4px;
-  border: 0;
-  border-radius: 5px;
-  padding: 3px 5px;
-  background: transparent;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #cce4ce;
+  border-radius: 8px;
+  padding: 0 11px;
+  background: #f2faf2;
   color: #087d17;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
 }
-.tableEditProgress:hover { background: #e9f5e9; }
+.tableEditProgress:hover { border-color: #9fcea3; background: #e4f4e5; color: #005e06; }
 .tableStatusCell { display: grid; min-width: 0; justify-items: start; gap: 5px; }
 .tableStatusCell > small { color: #936617; font-size: 11px; line-height: 1.4; }
 .tableStatus {
@@ -880,4 +897,96 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .taskTable td, .tableProgressTrack i, .tableBriefButton { transition: none; }
+}
+
+.progressReadyNotice {
+  display: grid;
+  gap: 10px;
+  border: 1px solid #b9dfbb;
+  border-radius: 12px;
+  padding: 13px 14px;
+  background: linear-gradient(135deg, #f2fbf2, #ffffff);
+}
+.progressReadyCopy {
+  display: grid;
+  gap: 4px;
+}
+.progressReadyCopy strong {
+  color: #005e06;
+  font-size: 12px;
+  font-weight: 700;
+}
+.progressReadyCopy p {
+  margin: 0;
+  color: #4b614e;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.progressReadyLink {
+  display: inline-flex;
+  width: max-content;
+  min-height: 34px;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #b9dfbb;
+  border-radius: 8px;
+  padding: 0 11px;
+  background: #fff;
+  color: #087d17;
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background .15s ease, border-color .15s ease;
+}
+.progressReadyLink:hover {
+  border-color: #84c588;
+  background: #eaf7eb;
+  color: #005e06;
+}
+
+.deliverySentWrap {
+  display: grid;
+  gap: 12px;
+}
+.deliveryGuidanceSuccess {
+  border-color: #c8e6ca;
+  background: linear-gradient(135deg, #f3fbf3, #ffffff);
+}
+.deliveryGuidanceIconSuccess {
+  background: #e3f5e4;
+  color: #087d17;
+}
+.deliveryGuidanceSuccess strong {
+  color: #005e06;
+}
+.deliveryGuidanceSuccess p {
+  color: #4f6652;
+}
+.notifyAdminButton {
+  display: inline-flex;
+  width: max-content;
+  max-width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #087d17;
+  border-radius: 9px;
+  padding: 0 15px;
+  background: #087d17;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  box-shadow: 0 3px 10px rgba(8, 125, 23, .14);
+  transition: background .15s ease, border-color .15s ease;
+}
+.notifyAdminButton:hover {
+  border-color: #005e06;
+  background: #005e06;
+}
+@media (max-width: 560px) {
+  .notifyAdminButton {
+    width: 100%;
+  }
 }

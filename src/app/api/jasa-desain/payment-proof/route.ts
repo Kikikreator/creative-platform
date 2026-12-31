@@ -87,7 +87,7 @@ export async function POST(request: Request) {
 
     const { data: invoice, error: invoiceError } = await db
       .from("design_invoices")
-      .select("id,project_id,status,invoice_number")
+      .select("id,project_id,status,invoice_number,invoice_type")
       .eq("id", invoiceId)
       .eq("project_id", session.project_id)
       .maybeSingle();
@@ -102,6 +102,10 @@ export async function POST(request: Request) {
 
     if (!invoice || !["unpaid", "rejected"].includes(invoice.status)) {
       return NextResponse.json({ error: "Invoice tidak dapat menerima bukti pembayaran baru. Periksa status invoice dan muat ulang halaman." }, { status: 409 });
+    }
+
+    if (!["dp", "full", "final"].includes(invoice.invoice_type)) {
+      return NextResponse.json({ error: "Tagihan tambahan lama akan direkonsiliasi admin ke invoice pelunasan. Hubungi admin melalui WhatsApp." }, { status: 409 });
     }
 
     const path = `${session.project_id}/payment/${invoice.id}/${randomUUID()}.${extensionByType[file.type]}`;

@@ -4,18 +4,20 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ExternalLink, Eye, FileImage, History, LoaderCircle, Wallet, X, XCircle } from "lucide-react";
 import { issueFinalInvoice, verifyDesignInvoice } from "./actions";
+import { FinalBillingForm, FinalInvoiceDetails } from "../proyek/final-billing-form";
+import type { FinalBillingFields } from "@/lib/jasa-desain/final-billing";
 import { formatIDR } from "../../catalog-data";
 import styles from "./verification-manager.module.css";
 import projectStyles from "../proyek/project-admin-manager.module.css";
 
-type ProjectSummary = {
+type ProjectSummary = (FinalBillingFields & {
   project_code: string;
   customer_name: string;
   service_name_snapshot: string;
   total_amount: number;
   amount_paid: number;
   status: string;
-} | null;
+}) | null;
 
 type Row = {
   id: string;
@@ -34,7 +36,9 @@ type Row = {
 };
 
 type ProjectGroup = { key: string; project: ProjectSummary; rows: Row[] };
-type ProjectToInvoice = {
+type ProjectToInvoice = FinalBillingFields & {
+  legacy_open_amount: number;
+  legacy_proof_pending: boolean;
   id: string;
   project_code: string;
   customer_name: string;
@@ -108,11 +112,11 @@ function GroupStatus({ group, tab }: { group: DisplayGroup; tab: Tab }) {
   const hasRejected = group.rows.some((row) => row.status === "rejected");
   return <>
     <span className={`${projectStyles.status} ${group.toInvoice ? projectStyles.statusAttention : hasRejected ? styles.statusRejected : projectStyles.statusAttention}`}>
-      {group.toInvoice ? "Perlu diterbitkan" : hasRejected ? "Bukti ditolak" : "Menunggu pembayaran"}
+      {group.toInvoice ? "Perlu ACC / tagihan akhir" : hasRejected ? "Bukti ditolak" : "Menunggu pembayaran"}
     </span>
     <small className={projectStyles.packageCell}>
-      {group.rows.length ? `${group.rows.length} tagihan` : "Invoice pelunasan"}
-      {group.toInvoice && group.rows.length ? " + invoice pelunasan" : ""}
+      {group.rows.length ? `${group.rows.length} tagihan` : "Konfirmasi ACC"}
+      {group.toInvoice && group.rows.length ? " + tagihan akhir" : ""}
       {group.toInvoice && hasRejected ? " · Ada bukti ditolak" : ""}
     </small>
   </>;
@@ -186,14 +190,14 @@ export default function InvoiceVerificationManager({ projectsToInvoice, activeRo
     runDecision(new FormData(event.currentTarget), id, decision);
   }
 
-  function issueInvoice(projectId: string) {
+  function issueInvoice(projectId: string, fee: number, note: string) {
     if (busy) return;
     setFeedback("");
     const key = `issue:${projectId}`;
     setMessages((old) => ({ ...old, [key]: "" }));
     startTransition(async () => {
       try {
-        const result = await issueFinalInvoice(projectId);
+        const result = await issueFinalInvoice(projectId, fee, note);
         if (result.success) {
           setFeedback(result.message);
           setSelected(null);
@@ -289,11 +293,7 @@ export default function InvoiceVerificationManager({ projectsToInvoice, activeRo
 
             {selected.tab === "active" && selectedGroup.toInvoice && (
               <section className={styles.invoiceItem}>
-                <div className={styles.invoiceTop}>
-                  <div><strong>Invoice pelunasan belum diterbitkan</strong><small>Desain sudah disetujui · Sisa tagihan siap ditagihkan</small></div>
-                  <div className={styles.invoiceAmountBlock}><b>{formatIDR(Math.max(Number(selectedGroup.toInvoice.total_amount) - Number(selectedGroup.toInvoice.amount_paid), 0))}</b><span className={`${projectStyles.status} ${projectStyles.statusAttention}`}>Perlu diterbitkan</span></div>
-                </div>
-                <button type="button" className={styles.issueButton} disabled={busy} onClick={() => issueInvoice(selectedGroup.toInvoice!.id)}>{busy ? <LoaderCircle size={14} className="animate-spin"/> : <Wallet size={14}/>} Terbitkan invoice pelunasan</button>
+                <FinalBillingForm key={selectedGroup.toInvoice.id} project={selectedGroup.toInvoice} busy={busy} onSubmit={(fee, note) => issueInvoice(selectedGroup.toInvoice!.id, fee, note)} />
                 {messages[`issue:${selectedGroup.toInvoice.id}`] && <p className={styles.errorMessage} role="alert">{messages[`issue:${selectedGroup.toInvoice.id}`]}</p>}
               </section>
             )}
@@ -311,6 +311,7 @@ export default function InvoiceVerificationManager({ projectsToInvoice, activeRo
                     </span>
                   </div>
                 </div>
+                {row.invoice_type === "final" && <FinalInvoiceDetails amount={row.amount} fee={row.project?.final_revision_fee} legacy={row.project?.final_legacy_balance} note={row.project?.final_revision_note} />}
                 {selected.tab === "history" && <div className={styles.historyMeta}>{formatDate(row.verified_at ?? row.created_at)}</div>}
                 {selected.tab !== "verification" && row.payment_reference && <p className={styles.historyNote}>Catatan admin: {row.payment_reference}</p>}
                 {selected.tab === "active" && row.status === "rejected" && <p className={styles.activeHint}>Klien dapat mengirim ulang bukti pembayaran melalui portal.</p>}

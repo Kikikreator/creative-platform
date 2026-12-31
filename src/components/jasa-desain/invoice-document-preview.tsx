@@ -75,7 +75,7 @@ function invoiceStatusLabel(status: string) {
 }
 
 export default function InvoiceDocumentPreview({ invoice, project }: Props) {
-  const lineItem = ["dp", "full", "final"].includes(invoice.invoice_type)
+  const lineItem = ["dp", "full"].includes(invoice.invoice_type)
     ? project.output_summary_snapshot || "Layanan jasa desain sesuai rincian pesanan."
     : invoice.description || project.output_summary_snapshot || "Layanan jasa desain sesuai rincian pesanan.";
 

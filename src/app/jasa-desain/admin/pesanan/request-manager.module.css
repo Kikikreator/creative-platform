@@ -70,3 +70,104 @@
   .invoiceActions { display: flex; flex-wrap: wrap; }
   .invoiceActions .downloadInvoice { width: auto; }
 }
+
+/* Collapsible client info accordion inside Detail Permintaan modal */
+.clientAccordion {
+  border: 1px solid #e2ece2;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+.clientAccordionToggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  padding: 13px 15px;
+  background: #f8fbf8;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.clientAccordionToggle:hover {
+  background: #f1f7f1;
+}
+.clientAccordionLeft {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.clientAccordionIcon {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: #e8f5e9;
+  color: #087d17;
+}
+.clientAccordionTitle {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.clientAccordionTitle strong {
+  color: #223325;
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clientAccordionTitle small {
+  color: #6d7d6f;
+  font-size: 11px;
+}
+.clientChevron,
+.clientChevronOpen {
+  flex: 0 0 auto;
+  color: #5d6f60;
+  transition: transform 0.18s ease;
+}
+.clientChevronOpen {
+  transform: rotate(180deg);
+}
+.clientDetailList {
+  border-top: 1px solid #e9f0e9;
+  background: #fff;
+}
+.clientDetailRow {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 11px 15px;
+  border-bottom: 1px solid #f0f4f0;
+}
+.clientDetailRow:last-child {
+  border-bottom: 0;
+}
+.clientDetailRow span {
+  color: #6c7b6e;
+  font-size: 12px;
+  font-weight: 500;
+}
+.clientDetailRow strong {
+  color: #223325;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .clientDetailRow {
+    grid-template-columns: 1fr;
+    gap: 3px;
+    padding: 10px 13px;
+  }
+}

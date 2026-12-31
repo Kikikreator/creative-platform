@@ -14,5 +14,14 @@ export default async function DesignerWorkspacePage({ searchParams }: Props) {
   if (!data) redirect("/jasa-desain/login?next=%2Fjasa-desain%2Fdesainer");
   if (!data.team) redirect("/jasa-desain/login?reason=staff-not-assigned");
   const period = getDesignPeriod(params.bulan);
-  return <DesignerWorkspace projects={data.projects} loadError={data.loadError} initialView="all" initialProjectId={params.brief} monthKey={period.key} />;
+  return (
+    <DesignerWorkspace
+      projects={data.projects}
+      loadError={data.loadError}
+      initialView="all"
+      initialProjectId={params.brief}
+      designerName={data.team.display_name}
+      monthKey={period.key}
+    />
+  );
 }

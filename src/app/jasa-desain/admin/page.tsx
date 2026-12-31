@@ -191,7 +191,7 @@ export default async function DesignAdminHomePage({ searchParams }: Props) {
     completedQuery,
     db.from("design_orders").select("id", { count: "exact", head: true }).eq("status", "revision"),
     db.from("design_invoices").select("id", { count: "exact", head: true }).eq("status", "proof_submitted"),
-    db.from("design_invoices").select("id", { count: "exact", head: true }).eq("invoice_type", "revision").in("status", ["unpaid", "rejected"]),
+    db.from("design_orders").select("id", { count: "exact", head: true }).in("status", ["scheduled","in_progress","revision","on_hold","waiting_customer_review"]).gte("progress_percent", 100).is("final_acc_confirmed_at", null),
     db.from("design_orders").select("id", { count: "exact", head: true }).in("status", ACTIVE_PROJECTS).lt("target_completion_date", today),
     db.from("design_orders").select("id", { count: "exact", head: true }).eq("status", "waiting_final_delivery"),
     db.from("design_order_requests").select("id,customer_name,service_name_snapshot,package_name_snapshot,status,created_at")
@@ -239,7 +239,7 @@ export default async function DesignAdminHomePage({ searchParams }: Props) {
   const deadlines = deadlineResult.data ?? [];
   const tasks = [
     { label: "Verifikasi pembayaran", description: "Bukti baru dari klien", count: countLabel(proofCount), href: "/jasa-desain/admin/invoice", Icon: CreditCard },
-    { label: "Pembayaran revisi", description: "Tagihan revisi belum lunas", count: countLabel(revisionPaymentCount), href: "/jasa-desain/admin/invoice", Icon: MessageSquareText },
+    { label: "Perlu konfirmasi ACC", description: "Progres 100% · tindak lanjut WhatsApp", count: countLabel(revisionPaymentCount), href: projectsHref, Icon: MessageSquareText },
     { label: "Tenggat terlewati", description: "Proyek belum selesai", count: countLabel(overdueCount), href: projectsHref, Icon: CalendarClock },
     { label: "Siap pengiriman final", description: "Menunggu konfirmasi admin", count: countLabel(finalCount), href: projectsHref, Icon: FileCheck2 },
   ];

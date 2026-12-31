@@ -2,12 +2,13 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getDesignAdminContext } from "@/lib/jasa-desain/auth-server";
 import { getDesignPeriod } from "@/lib/jasa-desain/admin-period";
+import { finalBillingEligibility, type FinalBillingFields } from "@/lib/jasa-desain/final-billing";
 import ProjectAdminManager from "./project-admin-manager";
 
 export const metadata = { title: "Proyek Jasa Desain | Admin Kiki Kreator" };
 type Props = { searchParams: Promise<{ bulan?: string }> };
 
-type ProjectRow = {
+type ProjectRow = FinalBillingFields & {
   id: string;
   project_code: string;
   customer_name: string;
@@ -30,7 +31,7 @@ type ProjectRow = {
   final_invoice_status?: string | null;
 };
 
-type FinalInvoiceRow = { id: string; project_id: string; invoice_number: string; amount: number; status: string; created_at: string };
+type FinalInvoiceRow = { invoice_type: string; id: string; project_id: string; invoice_number: string; amount: number; status: string; created_at: string };
 type RevisionRow = { id: string; project_id: string; revision_number: number; description: string; additional_fee: number; status: string; requested_at: string };
 
 function monthOf(value: string | null | undefined) {
@@ -58,7 +59,7 @@ export default async function AdminDesignProjectsPage({ searchParams }: Props) {
 
   const supabase = context.supabase;
   const { data, error } = await supabase.from("design_orders")
-    .select("id,project_code,customer_name,service_name_snapshot,package_name_snapshot,total_amount,base_service_amount,amount_paid,status,progress_percent,start_date,target_completion_date,completed_at,created_at,assigned_designer_id,public_calendar_opt_in")
+    .select("id,project_code,customer_name,service_name_snapshot,package_name_snapshot,total_amount,base_service_amount,amount_paid,status,progress_percent,start_date,target_completion_date,completed_at,created_at,assigned_designer_id,public_calendar_opt_in,payment_plan,final_revision_fee,final_revision_note,final_legacy_balance,final_acc_confirmed_at")
     .neq("status", "cancelled")
     .order("created_at", { ascending: false })
     .limit(2000);
@@ -79,8 +80,7 @@ export default async function AdminDesignProjectsPage({ searchParams }: Props) {
       : Promise.resolve({ data: [] as { id: string; display_name: string }[], error: null }),
     projectIds.length
       ? supabase.from("design_invoices")
-        .select("id,project_id,invoice_number,amount,status,created_at")
-        .eq("invoice_type", "final")
+        .select("id,project_id,invoice_number,invoice_type,amount,status,created_at")
         .neq("status", "void")
         .in("project_id", projectIds)
         .order("created_at", { ascending: false })
@@ -96,10 +96,11 @@ export default async function AdminDesignProjectsPage({ searchParams }: Props) {
   const designerMap = new Map<string, string>((designersResult.data ?? []).map((designer: { id: string; display_name: string }) => [designer.id, designer.display_name]));
   const finalInvoiceMap = new Map<string, FinalInvoiceRow>();
   (finalInvoicesResult.data ?? []).forEach((invoice) => {
-    if (!finalInvoiceMap.has(invoice.project_id)) finalInvoiceMap.set(invoice.project_id, invoice as FinalInvoiceRow);
+    if (invoice.invoice_type === "final" && !finalInvoiceMap.has(invoice.project_id)) finalInvoiceMap.set(invoice.project_id, invoice as FinalInvoiceRow);
   });
   const rows = projectRows.map((project) => ({
     ...project,
+    ...finalBillingEligibility((finalInvoicesResult.data ?? []).filter(i => i.project_id === project.id)),
     final_invoice_id: finalInvoiceMap.get(project.id)?.id ?? null,
     final_invoice_number: finalInvoiceMap.get(project.id)?.invoice_number ?? null,
     final_invoice_amount: finalInvoiceMap.get(project.id)?.amount ?? null,

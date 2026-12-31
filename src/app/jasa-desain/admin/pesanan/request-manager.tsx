@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ClipboardList, Eye, LoaderCircle, MessageCircle, UserRound, X } from "lucide-react";
+import { Check, ChevronDown, ClipboardList, Eye, LoaderCircle, MessageCircle, UserRound, X } from "lucide-react";
 import { createProjectFromRequest, markRequestReviewed } from "./actions";
 import { formatIDR } from "../../catalog-data";
 import styles from "./request-manager.module.css";
@@ -80,7 +80,12 @@ function OrderBadge({ label, tone }: { label: string; tone: BadgeTone }) {
 
 export default function OrderRequestManager({ requests, designers, dpPercentage, pendingCount }: { requests: RequestRow[]; designers: Designer[]; dpPercentage: number; pendingCount: number }) {
   const [selectedRequest, setSelectedRequest] = useState<RequestRow | null>(null);
+  const [clientInfoOpen, setClientInfoOpen] = useState(false);
   const selectedId = selectedRequest?.id ?? null;
+
+  useEffect(() => {
+    setClientInfoOpen(false);
+  }, [selectedId]);
   const [activeTab, setActiveTab] = useState<RequestTab>("requests");
   const router = useRouter();
   const modalBodyRef = useRef<HTMLDivElement>(null);
@@ -262,12 +267,67 @@ export default function OrderRequestManager({ requests, designers, dpPercentage,
               </div>
             </div>
           </div> : null}
-          <div className={styles.summaryGrid}>
-            <div><small>WhatsApp</small><strong>{item.whatsapp_number}</strong></div>
-            <div><small>Domisili</small><strong>{item.customer_city || "Belum diisi"}</strong></div>
-            <div><small>Paket</small><strong>{item.package_name_snapshot}</strong></div>
-            <div><small>Harga awal</small><strong>{item.pricing_mode === "custom" ? "Custom quotation" : formatIDR(item.price_snapshot ?? 0)}</strong></div>
-            <div><small>Preferensi mulai</small><strong>{item.preferred_start_date || "Fleksibel"}</strong></div>
+          <div className={styles.clientAccordion}>
+            <button
+              type="button"
+              className={styles.clientAccordionToggle}
+              aria-expanded={clientInfoOpen}
+              onClick={() => setClientInfoOpen((open) => !open)}
+            >
+              <span className={styles.clientAccordionLeft}>
+                <span className={styles.clientAccordionIcon}><UserRound size={16} /></span>
+                <span className={styles.clientAccordionTitle}>
+                  <strong>{item.customer_name}</strong>
+                  <small>{clientInfoOpen ? "Klik untuk menyembunyikan data klien" : "Data klien · klik untuk melihat detail"}</small>
+                </span>
+              </span>
+              <ChevronDown size={17} className={clientInfoOpen ? styles.clientChevronOpen : styles.clientChevron} />
+            </button>
+
+            {clientInfoOpen && (
+              <div className={styles.clientDetailList}>
+                <div className={styles.clientDetailRow}>
+                  <span>Nama klien</span>
+                  <strong>{item.customer_name}</strong>
+                </div>
+                <div className={styles.clientDetailRow}>
+                  <span>WhatsApp</span>
+                  <strong>{item.whatsapp_number}</strong>
+                </div>
+                <div className={styles.clientDetailRow}>
+                  <span>Domisili</span>
+                  <strong>{item.customer_city || "Belum diisi"}</strong>
+                </div>
+                {item.customer_email && (
+                  <div className={styles.clientDetailRow}>
+                    <span>Email</span>
+                    <strong>{item.customer_email}</strong>
+                  </div>
+                )}
+                {item.business_name && (
+                  <div className={styles.clientDetailRow}>
+                    <span>Brand / Usaha</span>
+                    <strong>{item.business_name}</strong>
+                  </div>
+                )}
+                <div className={styles.clientDetailRow}>
+                  <span>Layanan</span>
+                  <strong>{item.service_name_snapshot}</strong>
+                </div>
+                <div className={styles.clientDetailRow}>
+                  <span>Paket</span>
+                  <strong>{item.package_name_snapshot}</strong>
+                </div>
+                <div className={styles.clientDetailRow}>
+                  <span>Harga awal</span>
+                  <strong>{item.pricing_mode === "custom" ? "Custom quotation" : formatIDR(item.price_snapshot ?? 0)}</strong>
+                </div>
+                <div className={styles.clientDetailRow}>
+                  <span>Preferensi mulai</span>
+                  <strong>{item.preferred_start_date || "Fleksibel"}</strong>
+                </div>
+              </div>
+            )}
           </div>
           <div className={styles.brief}><strong>Brief konsumen</strong>{Object.entries(item.brief ?? {}).map(([key, value]) => <div className={styles.briefItem} key={key}><b>{key.replaceAll("_", " ")}</b><pre>{String(value ?? "-")}</pre></div>)}</div>
           {!!item.reference_links?.length && <div className={styles.references}><strong>Tautan referensi</strong>{item.reference_links.map((url) => <a href={url} target="_blank" rel="noreferrer" key={url}>{url}</a>)}</div>}

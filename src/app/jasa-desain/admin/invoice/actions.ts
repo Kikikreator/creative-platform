@@ -1,23 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { confirmClientAccAndIssueFinal } from "../proyek/actions";
 import { workflowError } from "@/lib/jasa-desain/project-session";
 import { getDesignAdminContext } from "@/lib/jasa-desain/auth-server";
 
-export async function issueFinalInvoice(projectId: string) {
-  const context = await getDesignAdminContext();
-  if (!context) return { success: false, message: "Sesi admin Jasa Desain tidak ditemukan." };
-  if (!projectId) return { success: false, message: "Proyek tidak valid." };
-
-  const { data, error } = await createServiceRoleClient().rpc("design_issue_final_v2", {
-    p_project_id: projectId, p_approve_preview: false,
-  });
-  if (error || !data) return { success: false, message: workflowError(error, "Invoice pelunasan belum dapat diterbitkan.") };
-  revalidatePath("/jasa-desain/admin/invoice");
-  revalidatePath("/jasa-desain/admin/proyek");
-  revalidatePath("/jasa-desain/proyek", "layout");
-  return { success: true, message: String(data.message ?? "Invoice pelunasan tersedia.") };
+export async function issueFinalInvoice(projectId: string, fee = 0, note = "") {
+  return confirmClientAccAndIssueFinal(projectId, fee, note);
 }
 
 export async function verifyDesignInvoice(formData: FormData) {
@@ -48,7 +37,7 @@ export async function verifyDesignInvoice(formData: FormData) {
   revalidatePath("/jasa-desain/admin/invoice");
   revalidatePath("/jasa-desain/desainer");
   revalidatePath("/jasa-desain/desainer/pendapatan");
-  revalidatePath("/jasa-desain/desainer/pengiriman");
+
   revalidatePath("/jasa-desain/proyek");
   revalidatePath("/jasa-desain/proyek/pembayaran");
 

@@ -35,9 +35,12 @@ export async function POST(request: Request) {
       : { data: null, error: null };
     if (requestError) console.error("Testimonial customer city lookup failed:", requestError.message);
 
-    const { data: existing } = await db.from("design_testimonials")
+    const { data: existing, error: existingError } = await db.from("design_testimonials")
       .select("id").eq("project_id", project.id).maybeSingle();
-    if (existing) return NextResponse.json({ error: "Testimoni untuk proyek ini sudah pernah dikirim." }, { status: 409 });
+    if (existingError) return NextResponse.json({ error: "Status testimoni belum dapat diperiksa. Silakan coba lagi." }, { status: 503 });
+    // Safe retry after a lost response or a submission from another tab.
+    const submittedResponse = () => NextResponse.json({ success: true, alreadySubmitted: true, message: "Testimoni untuk proyek ini sudah tersimpan. Terima kasih." }, { status: 200 });
+    if (existing) return submittedResponse();
 
     const { error } = await db.from("design_testimonials").insert({
       project_id: project.id,
@@ -50,7 +53,14 @@ export async function POST(request: Request) {
       source: "client_portal",
       consent_confirmed_at: new Date().toISOString(),
     });
-    if (error) return NextResponse.json({ error: "Testimoni belum dapat disimpan. Pastikan migration testimoni sudah diterapkan." }, { status: 500 });
+    if (error) {
+      if (error.code === "23505") {
+        const { data: saved, error: lookupError } = await db.from("design_testimonials")
+          .select("id").eq("project_id", project.id).maybeSingle();
+        if (saved && !lookupError) return submittedResponse();
+      }
+      return NextResponse.json({ error: "Testimoni belum dapat disimpan. Silakan coba lagi atau hubungi admin." }, { status: 500 });
+    }
 
     await db.from("design_project_events").insert({
       project_id: project.id,

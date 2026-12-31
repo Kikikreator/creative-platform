@@ -40,3 +40,8 @@
   .panel { padding: 18px; }
   .layout { gap: 12px; margin-top: 12px; }
 }
+
+.customInputWrap { display: grid; gap: 6px; margin-top: 4px; }
+.textInput { width: 100%; min-width: 0; min-height: 44px; padding: 9px 12px; color: #273b2c; background: #fff; border: 1px solid #dce6dc; border-radius: 9px; font: inherit; }
+.textInput:focus { outline: 2px solid #087d17; outline-offset: 1px; border-color: #087d17; }
+.fieldHint { color: #687969; font-size: 12px; }

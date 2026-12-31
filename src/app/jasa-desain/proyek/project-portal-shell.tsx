@@ -4,11 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarDays, FileText, FolderOpen, House, LogOut, MessageSquare, Wallet } from "lucide-react";
+import { CalendarDays, House, LogOut, MessageSquare, Wallet } from "lucide-react";
 import type { ProjectPortalData } from "@/lib/jasa-desain/project-portal-data";
 import RoleSwitcher, { ReturnToDesignAdmin } from "../admin/preview/role-switcher";
 import { withDummyStage, type DummyStage } from "@/lib/jasa-desain/dummy-portal-data";
 import styles from "./project-portal-shell.module.css";
+import TestimonialForm from "./testimonial-form";
+import { getTestimonialGate } from "@/lib/jasa-desain/testimonial-gate";
 
 const ProjectPortalContext = createContext<(ProjectPortalData & { previewMode: boolean; portalBase: string; portalLink: (href: string) => string }) | null>(null);
 
@@ -22,7 +24,6 @@ const navigation = [
   { href: "/jasa-desain/proyek", label: "Ringkasan", icon: House },
   { href: "/jasa-desain/proyek/pembayaran", label: "Pembayaran", icon: Wallet },
   { href: "/jasa-desain/proyek/jadwal", label: "Jadwal & progres", icon: CalendarDays },
-  { href: "/jasa-desain/proyek/desain", label: "Desain & Revisi", icon: FolderOpen },
 ] as const;
 
 export default function ProjectPortalShell({ data, children, previewBase, previewStage }: { data: ProjectPortalData; children: ReactNode; previewBase?: string; previewStage?: DummyStage }) {
@@ -31,15 +32,40 @@ export default function ProjectPortalShell({ data, children, previewBase, previe
   const portalLink = (href: string) => withDummyStage(href, previewMode ? previewStage : undefined);
   const pathname = usePathname();
   const router = useRouter();
+  const [submittedProjectId, setSubmittedProjectId] = useState<string | null>(null);
+  const [dismissedProjectId, setDismissedProjectId] = useState<string | null>(null);
+  const [requiredProjectId, setRequiredProjectId] = useState<string | null>(null);
+  const { testimonialStatus, ratingRequired, showRatingPopup } = getTestimonialGate({
+    projectStatus: data.project.status,
+    testimonialStatus: data.testimonialStatus,
+    lookupFailed: data.testimonialLookupFailed,
+    previewMode,
+    previouslyRequired: requiredProjectId === data.project.id,
+    submittedLocally: submittedProjectId === data.project.id,
+    dismissedLocally: dismissedProjectId === data.project.id,
+  });
+  useEffect(() => {
+    if (ratingRequired && !data.testimonialLookupFailed && requiredProjectId !== data.project.id) {
+      setRequiredProjectId(data.project.id);
+    }
+  }, [ratingRequired, data.testimonialLookupFailed, requiredProjectId, data.project.id]);
   const pendingUpdate = data.invoices.some(item => item.status === "proof_submitted")
-    || ["revision","scheduled","in_progress","waiting_final_delivery"].includes(data.project.status);
+    || ["waiting_dp_payment","revision","scheduled","in_progress","waiting_customer_review","waiting_final_payment","waiting_final_delivery","on_hold"].includes(data.project.status)
+    || (data.project.status === "completed" && !testimonialStatus);
+  // Detect the admin's final-delivery confirmation quickly while the portal is open.
+  const refreshInterval = ["waiting_final_payment", "waiting_final_delivery", "completed"].includes(data.project.status) ? 5000 : 30000;
   useEffect(() => {
     if (previewMode || !pendingUpdate) return;
     const refresh = () => { if (document.visibilityState === "visible") router.refresh(); };
-    const timer = window.setInterval(refresh, 30000);
-    window.addEventListener("focus",refresh);
-    return () => { window.clearInterval(timer); window.removeEventListener("focus",refresh); };
-  }, [pendingUpdate,router,previewMode]);
+    const timer = window.setInterval(refresh, refreshInterval);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [pendingUpdate, router, previewMode, refreshInterval]);
   const [loggingOut, setLoggingOut] = useState(false);
 
   async function logout() {
@@ -58,18 +84,17 @@ export default function ProjectPortalShell({ data, children, previewBase, previe
       : pathname === href || pathname.startsWith(`${href}/`);
   }
 
-  const previewNeedsReview = data.project.status === "waiting_customer_review" || data.revisions.some(revision => revision.status === "awaiting_payment_approval") ? 1 : 0;
   const hasFinalInvoice = data.invoices.some((invoice) => invoice.invoice_type === "final" && invoice.status !== "void");
   const paymentNeedsAction = data.invoices.filter((invoice) => ["unpaid", "rejected"].includes(invoice.status)).length
     + (data.project.status === "waiting_final_payment" && !hasFinalInvoice ? 1 : 0);
   const portalNavigation = navigation.map((item) => ({
     ...item,
     href: item.href.replace("/jasa-desain/proyek", portalBase),
-    badgeCount: item.href.endsWith("/pembayaran") ? paymentNeedsAction : item.href.endsWith("/desain") ? previewNeedsReview : 0,
+    badgeCount: item.href.endsWith("/pembayaran") ? paymentNeedsAction : 0,
   }));
 
   return (
-    <ProjectPortalContext.Provider value={{ ...data, previewMode, portalBase, portalLink }}>
+    <ProjectPortalContext.Provider value={{ ...data, testimonialStatus, previewMode, portalBase, portalLink }}>
       <div className={styles.portal}>
         <aside className={styles.sidebar}>
           <Link href={portalLink(portalBase)} className={styles.brand}>
@@ -126,12 +151,31 @@ export default function ProjectPortalShell({ data, children, previewBase, previe
             {[...portalNavigation, ...(data.project.status === "completed" ? [{ href: `${portalBase}/testimoni`, label: "Rating & testimoni", icon: MessageSquare, badgeCount: 0 }] : [])].map(({ href, label, icon: Icon, badgeCount }) => (
               <Link key={href} href={portalLink(href)} aria-current={isActive(href) ? "page" : undefined} className={isActive(href) ? styles.mobileNavActive : ""}>
                 <span className={styles.mobileNavIcon}><Icon size={17} strokeWidth={1.9} />{badgeCount > 0 && <i className={styles.mobileNotificationBadge}>{badgeCount > 9 ? "9+" : badgeCount}</i>}</span>
-                <span>{label === "Jadwal & progres" ? "Jadwal" : label === "Desain & Revisi" ? "Desain" : label === "Rating & testimoni" ? "Rating" : label}</span>
+                <span>{label === "Jadwal & progres" ? "Jadwal" : label === "Rating & testimoni" ? "Rating" : label}</span>
               </Link>
             ))}
           </nav>
         </main>
       </div>
+      {showRatingPopup && <TestimonialForm
+        key={data.project.id}
+        modal
+        required
+        customerName={data.project.customer_name}
+        customerCity={data.project.customer_city}
+        serviceName={data.project.service_name_snapshot}
+        onSubmitted={() => {
+          setSubmittedProjectId(data.project.id);
+          router.refresh();
+        }}
+        onClose={() => {
+          if (submittedProjectId !== data.project.id) return;
+          // Even if the server refresh is still in flight, the confirmed submission
+          // is sufficient to close this instance. A fresh visit reads the DB again.
+          setDismissedProjectId(data.project.id);
+          router.refresh();
+        }}
+      />}
     </ProjectPortalContext.Provider>
   );
 }

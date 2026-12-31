@@ -75,7 +75,6 @@ function SidebarNavigation({ onNavigate, monthFilterValue, collapsed = false, ad
       ["/jasa-desain/admin", "Dashboard", Home, pathname === "/jasa-desain/admin", null],
       ["/jasa-desain/admin/pesanan", "Permintaan pesanan", ClipboardList, pathname.startsWith("/jasa-desain/admin/pesanan"), "requests"],
       ["/jasa-desain/admin/proyek", "Proyek", Grid2X2, pathname.startsWith("/jasa-desain/admin/proyek"), null],
-      ["/jasa-desain/admin/hasil-desain", "Hasil & revisi", FileText, pathname.startsWith("/jasa-desain/admin/hasil-desain") || pathname.startsWith("/jasa-desain/admin/revisi"), "designs"],
       ["/jasa-desain/admin/invoice", "Verifikasi pembayaran", FileText, pathname.startsWith("/jasa-desain/admin/invoice"), "payments"],
       ["/jasa-desain/admin/pendapatan", "Pendapatan", FileText, pathname.startsWith("/jasa-desain/admin/pendapatan"), null],
       ["/jasa-desain/admin/analisis", "Analisis", Grid2X2, pathname.startsWith("/jasa-desain/admin/analisis"), null],
@@ -104,8 +103,6 @@ function SidebarNavigation({ onNavigate, monthFilterValue, collapsed = false, ad
     const designerLinks = [
       [withMonth(`${designerBase}/kalender`, monthFilterValue), "Kalender pekerjaan", CalendarDays],
       [withMonth(`${designerBase}`, monthFilterValue), "Tugas saya", ClipboardList],
-      [withMonth(`${designerBase}/pengiriman`, monthFilterValue), "Pengiriman desain", FileText],
-      [withMonth(`${designerBase}/revisi`, monthFilterValue), "Revisi klien", MessageSquare],
       [withMonth(`${designerBase}/pendapatan`, monthFilterValue), "Pendapatan", FileText],
     ] as const;
     return <div className={styles.navGroup}>

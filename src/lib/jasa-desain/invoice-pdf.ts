@@ -215,7 +215,7 @@ export async function buildDesignInvoicePdf({ invoice, project }: DesignInvoiceP
   drawText("RINCIAN TAGIHAN", MARGIN + 12, 304, 8, bold, WHITE);
   drawRight("JUMLAH", PAGE_WIDTH - MARGIN - 12, 304, 8, bold, WHITE);
 
-  const lineItem = ["dp", "full", "final"].includes(invoice.invoice_type)
+  const lineItem = ["dp", "full"].includes(invoice.invoice_type)
     ? project.output_summary_snapshot || "Layanan jasa desain sesuai rincian pesanan."
     : invoice.description || project.output_summary_snapshot || "Layanan jasa desain sesuai rincian pesanan.";
   drawRect(MARGIN, 332, CONTENT_WIDTH, 58, LIGHT);

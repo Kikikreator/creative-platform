@@ -38,8 +38,10 @@ test("Kiki's real workspace is guarded and scoped by stored profile ID, never a 
   assert.match(source, /getDesignerPreviewWorkspaceData\(\)[\s\S]*await getDesignAdminContext\(\)[\s\S]*getFixedDesignerPreviewId\(context.supabase\)[\s\S]*\.eq\("id", teamId\)/);
   assert.match(source, /\.eq\("assigned_designer_id", team.id\)/);
   assert.match(loader, /\.rpc\("kcc_get_fixed_design_preview_team"\)/);
-  assert.match(read(designerPage), /loadDesignerEarningsData\(context.supabase, teamId, period\)/);
-  assert.match(read(designerPage), /const teamId = data.team.id/);
+  assert.match(read(designerPage), /await canSwitchDesignRole\(\)/);
+  const earnings = read("app/jasa-desain/desainer/pendapatan/page.tsx");
+  assert.match(earnings, /\.eq\("auth_user_id", user.id\)/);
+  assert.match(earnings, /loadDesignerEarningsData\(supabase, team.id, period\)/);
 });
 
 test("SQL pins one profile without changing roles, accounts or transactions", () => {
@@ -67,7 +69,7 @@ test("role switcher has three direct options and legacy listing cannot enumerate
 
 test("all dummy stages use the same fictional project and consistent simulated totals", () => {
   const now = new Date("2026-12-30T10:00:00Z");
-  const expected = { dp: ["waiting_dp_payment", 0, 1], review: ["waiting_customer_review", 100000, 1], final: ["waiting_final_payment", 100000, 2], completed: ["completed", 200000, 2] };
+  const expected = { dp: ["waiting_dp_payment", 0, 1], review: ["waiting_customer_review", 100000, 1], final: ["waiting_final_payment", 100000, 2], "final-extra": ["waiting_final_payment", 100000, 2], "full-ready": ["waiting_final_delivery", 200000, 1], "full-extra": ["waiting_final_payment", 200000, 2], completed: ["completed", 200000, 2] };
   for (const { id } of DUMMY_STAGES) {
     const data = createDummyPortalData(id, now);
     assert.equal(data.project.id, "dummy-project");
@@ -79,7 +81,8 @@ test("all dummy stages use the same fictional project and consistent simulated t
     assert.equal(data.invoices.filter(invoice => invoice.status === "paid").reduce((a, invoice) => a + invoice.amount, 0), data.project.amount_paid);
     assert.ok(data.invoices.every(invoice => invoice.id.startsWith("dummy-") && invoice.invoice_number.startsWith("DEMO-")));
     assert.ok(data.paymentMethods.every(method => !method.account_number && !method.qr_image_path));
-    assert.ok(data.files.every(file => file.url === "/jasa-desain/admin/preview/contoh-file"));
+    assert.deepEqual(data.files, []);
+    assert.deepEqual(data.revisions, []);
   }
   assert.equal(getDummyStage(undefined), "review");
   assert.equal(getDummyStage("random"), "review");
@@ -108,16 +111,14 @@ test("real portal keeps its original session validation and dummy-stage links do
   assert.match(read("app/jasa-desain/proyek/project-portal-shell.tsx"), /withDummyStage\(href, previewMode \? previewStage : undefined\)/);
 });
 
-test("preview mutation controls remain disabled, while the real portal retains them", () => {
+test("payment and role mutations remain protected, old web design actions are retired", () => {
   const portal = read("app/jasa-desain/proyek/project-portal-section.tsx");
   assert.match(portal, /if \(previewMode\) return;/);
   assert.match(portal, /previewMode \? [^\n]+ : <PaymentProofForm/);
-  assert.match(portal, /!previewMode && canCancelRevision/);
-  assert.match(portal, /previewMode \? [^\n]+ : <ApproveDesignButton/);
-  assert.match(portal, /previewMode \? [^\n]+ : <RevisionRequestForm/);
+  assert.doesNotMatch(portal, /<ApproveDesignButton|<RevisionRequestForm|<CancelRevisionButton|<ApproveRevisionFeeButton/);
   const workspace = read("app/jasa-desain/desainer/designer-workspace.tsx");
   assert.match(workspace, /const canEditProgress = !readOnly/);
-  assert.match(workspace, /readOnly \? [^\n]+ : <DesignerFileUpload/);
+  assert.doesNotMatch(workspace, /DesignerFileUpload|revisionAwaitingClientApproval|revisionPaymentPending/);
   const earnings = read("app/jasa-desain/desainer/pendapatan/earnings-panel.tsx");
   assert.match(earnings, /if \(readOnly\) return;/);
   assert.match(earnings, /!readOnly && withdrawalOpen/);
@@ -127,7 +128,7 @@ test("server preview entry pages do not dereference the old target-map export", 
   const designer = read(designerPage);
   const client = read(clientPage);
   assert.doesNotMatch(designer + client, /FIXED_DESIGN_PREVIEW|admin-preview-path/);
-  assert.match(designer, /const basePath = "\/jasa-desain\/admin\/preview\/desainer\/kiki"/);
+  assert.match(designer, /redirect\("\/jasa-desain\/desainer"/);
   assert.match(client, /const previewBase = "\/jasa-desain\/admin\/preview\/klien\/dummy"/);
   assert.match(read("app/jasa-desain/admin/preview/role-switcher.tsx"), /fixed-preview-routes/);
   assert.match(read("app/jasa-desain/workspace-shell.tsx"), /fixed-preview-routes/);

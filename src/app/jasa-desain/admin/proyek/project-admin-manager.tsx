@@ -9,7 +9,9 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { confirmProjectFinalDelivery, setProjectPublicCalendarVisibility } from "./actions";
+import { FinalBillingForm, FinalInvoiceDetails } from "./final-billing-form";
+import type { FinalBillingFields } from "@/lib/jasa-desain/final-billing";
+import { confirmClientAccAndIssueFinal, confirmProjectFinalDelivery, setProjectPublicCalendarVisibility } from "./actions";
 import { formatIDR } from "../../catalog-data";
 import { useDesignFeedback } from "../../ui/design-feedback-provider";
 import styles from "./project-admin-manager.module.css";
@@ -23,7 +25,10 @@ type Revision = {
   requested_at: string;
 };
 
-type Row = {
+type Row = FinalBillingFields & {
+  initial_paid: boolean;
+  legacy_open_amount: number;
+  legacy_proof_pending: boolean;
   id: string;
   project_code: string;
   customer_name: string;
@@ -52,7 +57,7 @@ const labels: Record<string, string> = {
   waiting_dp_payment: "Menunggu pembayaran awal",
   scheduled: "Terjadwal",
   in_progress: "Dikerjakan",
-  waiting_customer_review: "Menunggu pemeriksaan klien",
+  waiting_customer_review: "Menunggu ACC via WhatsApp",
   revision: "Dalam revisi",
   waiting_final_payment: "Menunggu pelunasan",
   waiting_final_delivery: "Menunggu konfirmasi admin",
@@ -117,6 +122,19 @@ export default function ProjectAdminManager({ rows }: { rows: Row[] }) {
       if (result.success) {
         setSelected(null);
         router.refresh();
+      }
+    });
+  }
+
+  function issueFinal(row: Row, fee: number, note: string) {
+    if (busy) return;
+    startTransition(async () => {
+      try {
+        const result = await confirmClientAccAndIssueFinal(row.id, fee, note);
+        notify({ tone: result.success ? "success" : "error", title: result.success ? "ACC dicatat" : "Tagihan belum berhasil", message: result.message });
+        if (result.success) { setSelected(null); router.refresh(); }
+      } catch {
+        notify({ tone: "error", title: "Konfirmasi belum dapat dipastikan", message: "Muat ulang halaman sebelum mencoba lagi untuk memeriksa apakah tagihan sudah diterbitkan." });
       }
     });
   }
@@ -212,11 +230,14 @@ export default function ProjectAdminManager({ rows }: { rows: Row[] }) {
                 <div><span>Progres pekerjaan</span><strong>{displayProgress(selected)}%</strong></div>
                 <i><em style={{ width: `${displayProgress(selected)}%` }} /></i>
                 {selected.status === "waiting_final_payment" && <small>Desain telah disetujui klien. Menunggu pelunasan.</small>}
-                {selected.status === "waiting_final_payment" && <small>{selected.final_invoice_id ? `Invoice ${selected.final_invoice_number} · ${formatIDR(selected.final_invoice_amount ?? 0)} · ${selected.final_invoice_status === "proof_submitted" ? "Menunggu verifikasi" : selected.final_invoice_status === "rejected" ? "Bukti ditolak" : selected.final_invoice_status === "paid" ? "Lunas" : "Menunggu pembayaran klien"}` : "Invoice pelunasan perlu diterbitkan melalui menu Verifikasi Pembayaran."}</small>}
+                {selected.status === "waiting_final_payment" && <small>{selected.final_invoice_id ? `Invoice ${selected.final_invoice_number} · ${formatIDR(selected.final_invoice_amount ?? 0)} · ${selected.final_invoice_status === "proof_submitted" ? "Menunggu verifikasi" : selected.final_invoice_status === "rejected" ? "Bukti ditolak" : selected.final_invoice_status === "paid" ? "Lunas" : "Menunggu pembayaran klien"}` : "Konfirmasi ACC dan tagihan akhir pada bagian di bawah ini."}</small>}
                 {selected.status === "waiting_final_delivery" && <small>Pembayaran sudah lunas. Menunggu admin mengonfirmasi pengiriman file final melalui WhatsApp.</small>}
                 {selected.status === "completed" && <small>Admin telah mengonfirmasi pengiriman file final melalui WhatsApp.</small>}
               </section>
 
+              {selected.initial_paid && !["completed", "cancelled"].includes(selected.status) && !selected.final_invoice_id && !selected.final_acc_confirmed_at && <FinalBillingForm key={selected.id} project={selected} busy={busy} onSubmit={(fee, note) => issueFinal(selected, fee, note)} />}
+              {selected.final_invoice_id && <FinalInvoiceDetails amount={selected.final_invoice_amount ?? 0} fee={selected.final_revision_fee} legacy={selected.final_legacy_balance} note={selected.final_revision_note} />}
+              {!selected.final_invoice_id && selected.final_revision_note && <p className="text-xs">Catatan ACC: {selected.final_revision_note}</p>}
               <section className={styles.calendarPanel}>
                 <div><strong>Kalender publik</strong><p>Publikasi nama klien, jenis layanan, dan desainer mengikuti persetujuan klien.</p></div>
                 <button type="button" disabled={busy} onClick={() => void togglePublic(selected)} className={selected.public_calendar_opt_in ? styles.visibilityOn : styles.visibilityOff}>
@@ -226,7 +247,7 @@ export default function ProjectAdminManager({ rows }: { rows: Row[] }) {
               </section>
 
               {selected.revisions.length > 0 && <section className={styles.revisions}>
-                <h3>Riwayat revisi ({selected.revisions.length})</h3>
+                <h3>Riwayat revisi lama ({selected.revisions.length})</h3>
                 {selected.revisions.map((revision) => <article key={revision.id}>
                   <div><strong>Revisi #{revision.revision_number}</strong><span>{revisionLabels[revision.status] ?? revision.status.replaceAll("_", " ")}</span></div>
                   <p>{revision.description}</p>
@@ -237,7 +258,7 @@ export default function ProjectAdminManager({ rows }: { rows: Row[] }) {
             <footer className={styles.modalFooter}>
               <span>{selected.status === "completed" ? "Proyek sudah selesai." : selected.status === "waiting_final_delivery" ? "Klik konfirmasi setelah file final benar-benar dikirim melalui WhatsApp." : "Status mengikuti pembaruan terakhir dari desainer dan portal klien."}</span>
               <div>
-                {selected.status === "waiting_final_delivery" && Number(selected.amount_paid) === Number(selected.total_amount) && !selected.revisions.some(r => ["awaiting_payment_approval","submitted","reviewed","in_progress"].includes(r.status)) && (
+                {selected.status === "waiting_final_delivery" && Number(selected.amount_paid) === Number(selected.total_amount) && (
                   <button
                     type="button"
                     className={styles.confirmDeliveryButton}
@@ -245,7 +266,7 @@ export default function ProjectAdminManager({ rows }: { rows: Row[] }) {
                     disabled={busy}
                   >
                     {busy ? <LoaderCircle size={14} className={styles.spin} /> : <CheckCircle2 size={14} />}
-                    {busy ? "Menyimpan..." : "Konfirmasi file final sudah dikirim"}
+                    {busy ? "Menyimpan..." : "Konfirmasi file final sudah dikirim via WA (Selesai)"}
                   </button>
                 )}
                 <button type="button" className={styles.closeFooter} onClick={() => setSelected(null)} disabled={busy}>Tutup</button>

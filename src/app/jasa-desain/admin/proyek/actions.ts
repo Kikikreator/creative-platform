@@ -38,9 +38,9 @@ export async function confirmProjectFinalDelivery(projectId: string) {
   revalidatePath("/jasa-desain/admin/pesanan");
   revalidatePath("/jasa-desain/admin/pendapatan");
   revalidatePath("/jasa-desain/admin/analisis");
-  revalidatePath("/jasa-desain/admin/hasil-desain");
+  revalidatePath("/jasa-desain/admin/invoice");
   revalidatePath("/jasa-desain/desainer");
-  revalidatePath("/jasa-desain/desainer/pengiriman");
+
   revalidatePath("/jasa-desain/desainer/pendapatan");
   revalidatePath("/jasa-desain/proyek");
   revalidatePath("/jasa-desain/proyek/pembayaran");
@@ -60,4 +60,17 @@ export async function confirmProjectFinalDelivery(projectId: string) {
       ? `Proyek selesai. Fee desainer sebesar ${amountLabel} sudah masuk ke saldo tersedia desainer.`
       : "Proyek selesai. Status fee desainer sudah diperiksa dan saldo tersedia mengikuti pencatatan pendapatan.",
   };
+}
+
+export async function confirmClientAccAndIssueFinal(projectId: string, fee = 0, note = "") {
+  const context = await getDesignAdminContext();
+  if (!context) return { success: false, message: "Sesi admin Jasa Desain tidak ditemukan." };
+  if (!projectId || !Number.isSafeInteger(fee) || fee < 0 || fee > 1000000000000 || typeof note !== "string" || note.length > 2000) return { success: false, message: "Data tagihan tidak valid." };
+  const { data, error } = await context.supabase.rpc("design_issue_final_v3", {
+    p_project_id: projectId, p_additional_revision_fee: fee, p_revision_note: note.trim() || null,
+  });
+  if (error || !data?.success) return { success: false, message: error?.message || "Konfirmasi ACC belum berhasil." };
+  for (const path of ["/jasa-desain/admin", "/jasa-desain/admin/proyek", "/jasa-desain/admin/invoice", "/jasa-desain/admin/pesanan", "/jasa-desain/desainer", "/jasa-desain/proyek"]) revalidatePath(path);
+  revalidatePath("/jasa-desain/proyek", "layout");
+  return { success: true, message: String(data.message ?? "ACC berhasil dikonfirmasi.") };
 }

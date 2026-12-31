@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-
-export async function POST() {
-  return NextResponse.json(
-    { error: "Konfirmasi pengiriman file final hanya dapat dilakukan oleh admin Jasa Desain setelah file dikirim melalui WhatsApp." },
-    { status: 403, headers: { "Cache-Control": "no-store" } },
-  );
+// Old web preview/revision endpoints intentionally retired; proofs and order references use separate routes.
+function retired() {
+  return NextResponse.json({ error: "Pengiriman desain, persetujuan dan diskusi revisi kini melalui WhatsApp." }, { status: 410, headers: { "Cache-Control": "no-store" } });
 }
+export async function POST() { return retired(); }

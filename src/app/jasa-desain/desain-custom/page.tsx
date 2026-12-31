@@ -4,6 +4,7 @@ import { ArrowRight, ClipboardList, FileText, MessageSquare, Sparkles } from "lu
 import { createClient } from "@/lib/supabase/server";
 import type { DesignService } from "../catalog-data";
 import OrderRequestForm from "../pesan/order-request-form";
+import CustomCategoryPicker from "./custom-category-picker";
 import styles from "./page.module.css";
 
 export const dynamic = "force-dynamic";
@@ -12,12 +13,20 @@ export const metadata = {
   description: "Ajukan kebutuhan desain di luar paket dan dapatkan penawaran sesuai ruang lingkup pekerjaan.",
 };
 
-type Props = { searchParams: Promise<{ service?: string | string[] }> };
+type Props = {
+  searchParams: Promise<{
+    service?: string | string[];
+    custom?: string | string[];
+  }>;
+};
 
 export default async function CustomDesignPage({ searchParams }: Props) {
   await connection();
   const params = await searchParams;
   const selectedSlug = typeof params.service === "string" ? params.service : "";
+  const customLabel =
+    typeof params.custom === "string" ? params.custom.trim().slice(0, 120) : "";
+
   let services: DesignService[] = [];
   let catalogError = false;
 
@@ -32,6 +41,30 @@ export default async function CustomDesignPage({ searchParams }: Props) {
     else services = (data ?? []) as DesignService[];
   } catch {
     catalogError = true;
+  }
+
+  if (customLabel.length >= 2) {
+    const virtualCustomService: DesignService = {
+      id: "",
+      name: customLabel,
+      slug: "custom-bebas",
+      short_description: "Permintaan desain custom di luar paket layanan.",
+      description: null,
+      icon_key: "sparkles",
+      sort_order: 999,
+      is_active: true,
+    };
+
+    return (
+      <OrderRequestForm
+        key={`custom:${customLabel}`}
+        service={virtualCustomService}
+        packages={[]}
+        selectedPackageId={null}
+        initialMode="custom"
+        customCategory={customLabel}
+      />
+    );
   }
 
   const service = services.find((item) => item.slug === selectedSlug);
@@ -60,22 +93,21 @@ export default async function CustomDesignPage({ searchParams }: Props) {
       <div className={styles.layout}>
         <section className={styles.panel}>
           <h2>Ajukan penawaran</h2>
-          <p>Pilih kategori yang paling mendekati kebutuhanmu. Setelah itu, lengkapi brief, referensi, dan preferensi jadwal.</p>
+          <p>Pilih kategori yang mendekati atau tulis sendiri jenis desain yang kamu butuhkan. Setelah itu, lengkapi brief, referensi, dan preferensi jadwal.</p>
 
-          {selectedSlug && !catalogError && <div className={styles.notice} role="alert">Kategori tersebut sudah tidak tersedia. Silakan pilih kategori lain.</div>}
-
-          {services.length > 0 ? (
-            <form method="get" action="/jasa-desain/desain-custom" className={styles.form}>
-              <label htmlFor="custom-service">Kategori desain <span>*</span></label>
-              <select name="service" id="custom-service" required defaultValue="">
-                <option value="" disabled>Pilih kategori desain</option>
-                {services.map((item) => <option value={item.slug} key={item.id}>{item.name}</option>)}
-              </select>
-              <button type="submit" className={styles.button}>Isi brief desain <ArrowRight size={17} /></button>
-            </form>
-          ) : (
-            <div className={styles.notice} role="status">{catalogError ? "Kategori belum dapat dimuat. Silakan coba kembali nanti." : "Belum ada kategori layanan yang aktif."}</div>
+          {selectedSlug && !catalogError && (
+            <div className={styles.notice} role="alert">
+              Kategori tersebut sudah tidak tersedia. Silakan pilih kategori lain atau tulis jenis desain sendiri.
+            </div>
           )}
+
+          {catalogError && (
+            <div className={styles.notice} role="status">
+              Daftar kategori belum dapat dimuat, tetapi kamu tetap bisa menuliskan jenis desain custom secara langsung di bawah ini.
+            </div>
+          )}
+
+          <CustomCategoryPicker services={services} />
 
           <div className={styles.standard}>
             <span>Ingin menggunakan paket dengan harga tetap?</span>
@@ -92,14 +124,14 @@ export default async function CustomDesignPage({ searchParams }: Props) {
             </li>
             <li>
               <span className={styles.stepIcon}><MessageSquare size={19} strokeWidth={1.8} /></span>
-              <div><strong>Terima penawaran</strong><p>Admin meninjau brief dan mengonfirmasi harga serta estimasi waktu pengerjaan.</p></div>
+              <div><strong>Diskusi & sepakati harga</strong><p>Admin meninjau brief dan mengonfirmasi harga serta estimasi pengerjaan via WhatsApp.</p></div>
             </li>
             <li>
               <span className={styles.stepIcon}><FileText size={19} strokeWidth={1.8} /></span>
-              <div><strong>Konfirmasi pesanan</strong><p>Setelah disepakati, admin menerbitkan invoice dan akses portal proyek.</p></div>
+              <div><strong>Terbit invoice & portal proyek</strong><p>Setelah harga disepakati, admin menerbitkan invoice dan akses portal proyek.</p></div>
             </li>
           </ol>
-          <div className={styles.priceNote}><strong>Harga menyesuaikan kebutuhan</strong><p>Harga, estimasi pengerjaan, dan ketentuan revisi akan dikonfirmasi admin sebelum pembayaran.</p></div>
+          <div className={styles.priceNote}><strong>Harga menyesuaikan kebutuhan</strong><p>Harga, estimasi pengerjaan, dan ketentuan revisi akan disepakati bersama admin sebelum pembayaran.</p></div>
         </aside>
       </div>
     </div>

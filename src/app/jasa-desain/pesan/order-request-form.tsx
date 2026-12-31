@@ -25,6 +25,7 @@ type Props = {
   packages: DesignPackage[];
   selectedPackageId: string | null;
   initialMode: "fixed" | "custom";
+  customCategory?: string;
 };
 
 type Field = {
@@ -116,7 +117,7 @@ function formatFileSize(size: number) {
   return size < 1024 * 1024 ? `${Math.max(1, Math.round(size / 1024))} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export default function OrderRequestForm({ service, packages, selectedPackageId, initialMode }: Props) {
+export default function OrderRequestForm({ service, packages, selectedPackageId, initialMode, customCategory }: Props) {
   const pricingMode = initialMode;
   const isCustom = pricingMode === "custom";
   const [packageId, setPackageId] = useState(selectedPackageId ?? packages[0]?.id ?? "");
@@ -132,7 +133,6 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
   const [referenceFiles, setReferenceFiles] = useState<File[]>([]);
   const [notes, setNotes] = useState("");
   const [consent, setConsent] = useState(false);
-  const [publicCalendarOptIn, setPublicCalendarOptIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<SuccessState | null>(null);
@@ -141,13 +141,21 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
     () => packages.find((item) => item.id === packageId) ?? null,
     [packages, packageId],
   );
-  const categoryFields: Field[] = briefFields[service.slug] ?? [
-    { key: "purpose", label: "Tujuan desain", placeholder: "Jelaskan kebutuhan desainmu.", required: true, type: "textarea" as const },
-    { key: "content", label: "Materi desain", placeholder: "Teks, informasi, dan elemen yang harus dicantumkan.", type: "textarea" as const },
-  ];
+  const isFreeCustom = isCustom && Boolean(customCategory?.trim() || !service.id);
+  const resolvedServiceName = (customCategory?.trim() || service.name).trim();
+  const categoryFields: Field[] = isFreeCustom
+    ? [
+        { key: "purpose", label: "Tujuan & target desain", placeholder: "Jelaskan desain ini untuk keperluan apa dan siapa target audiensnya.", required: true, type: "textarea" as const },
+        { key: "content", label: "Teks & informasi yang wajib dicantumkan", placeholder: "Tuliskan judul, harga, kontak, CTA, atau elemen lain yang harus masuk ke desain.", type: "textarea" as const },
+        { key: "visual_style", label: "Gaya visual & warna yang diinginkan (opsional)", placeholder: "Contoh: minimalis, modern, elegan, warna brand tertentu, atau mengikuti referensi.", type: "text" as const },
+      ]
+    : briefFields[service.slug] ?? [
+        { key: "purpose", label: "Tujuan desain", placeholder: "Jelaskan kebutuhan desainmu.", required: true, type: "textarea" as const },
+        { key: "content", label: "Materi desain", placeholder: "Teks, informasi, dan elemen yang harus dicantumkan.", type: "textarea" as const },
+      ];
   const fields: Field[] = isCustom
     ? [
-        { key: "kebutuhan_custom", label: "Rincian kebutuhan di luar paket", placeholder: "Contoh: jumlah desain, ukuran atau variasi khusus, format file akhir, dan hasil yang diharapkan.", type: "textarea", required: true },
+        { key: "kebutuhan_custom", label: isFreeCustom ? "Rincian kebutuhan desain" : "Rincian kebutuhan di luar paket", placeholder: "Contoh: jumlah desain, ukuran atau variasi khusus, format file akhir, dan hasil yang diharapkan.", type: "textarea", required: true },
         ...categoryFields,
       ]
     : categoryFields;
@@ -236,7 +244,8 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          serviceId: service.id,
+          serviceId: service.id || null,
+          customCategory: isFreeCustom ? resolvedServiceName : null,
           packageId: pricingMode === "fixed" ? packageId : null,
           pricingMode,
           customerName,
@@ -245,7 +254,6 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
           email,
           businessName,
           preferredStartDate,
-          publicCalendarOptIn,
           brief: {
             ...brief,
             preferred_completion_date: preferredCompletionDate,
@@ -266,7 +274,7 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
         `Nama: ${customerName}`,
         `Domisili: ${customerCity}`,
         `WhatsApp: ${whatsapp}`,
-        `Layanan: ${service.name}`,
+        `Layanan: ${resolvedServiceName}`,
         `Paket: ${packageName}`,
         `Nomor permintaan: ${payload.requestNo}`,
         "",
@@ -321,7 +329,7 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
       <div className={styles.heading}>
         <div>
           <span className={styles.kicker}>{isCustom ? "PENAWARAN KHUSUS" : "FORM PEMESANAN"}</span>
-          <h1>{isCustom ? `Desain custom · ${service.name}` : service.name}</h1>
+          <h1>{isCustom ? `Desain custom · ${resolvedServiceName}` : service.name}</h1>
         </div>
       </div>
 
@@ -433,10 +441,6 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
               <label className={styles.field}><span>Target selesai yang diharapkan (opsional)</span><input type="date" min={preferredStartDate || localToday()} value={preferredCompletionDate} onChange={(event) => setPreferredCompletionDate(event.target.value)} /></label>
             </div>
             <AvailabilityCalendarModal />
-            <label className={`${styles.consent} mt-4`}>
-              <input type="checkbox" checked={publicCalendarOptIn} onChange={(event) => setPublicCalendarOptIn(event.target.checked)} />
-              <span>Saya bersedia nama saya, jenis desain yang dipesan, dan nama desainer yang ditugaskan ditampilkan pada kalender publik. Jika tidak dicentang, informasi tersebut tidak ditampilkan kepada pengunjung.</span>
-            </label>
           </section>
 
           <label className={styles.consent}>

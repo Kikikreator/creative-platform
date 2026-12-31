@@ -18,6 +18,10 @@ export type ProjectPortalProject = {
   free_revision_count: number;
   additional_revision_fee: number;
   total_amount: number;
+  final_revision_fee?: number;
+  final_revision_note?: string | null;
+  final_legacy_balance?: number;
+  final_acc_confirmed_at?: string | null;
   base_service_amount: number | null;
   dp_percentage: number;
   dp_amount: number;
@@ -97,6 +101,8 @@ export type ProjectPortalData = {
   allowFullPayment: boolean;
   billingLoadError: boolean;
   testimonialStatus: "pending" | "published" | "rejected" | null;
+  testimonialLookupFailed?: boolean;
+  testimonial?: { rating: number; testimonial: string } | null;
 };
 
 function getPaymentMethodQrUrl(rawValue: string | null) {
@@ -130,9 +136,9 @@ export const getProjectPortalData = cache(async (): Promise<ProjectPortalData> =
 
   if (sessionError || !session) redirect("/jasa-desain/lacak?expired=1");
 
-  const [projectResult, invoiceResult, eventResult, revisionResult, fileResult, paymentMethodsResult, settingsResult, testimonialResult] = await Promise.all([
+  const [projectResult, invoiceResult, eventResult, paymentMethodsResult, settingsResult, testimonialResult] = await Promise.all([
     db.from("design_orders")
-      .select("id,request_id,project_code,customer_name,whatsapp_number,service_name_snapshot,package_name_snapshot,output_summary_snapshot,free_revision_count,additional_revision_fee,total_amount,base_service_amount,dp_percentage,dp_amount,payment_plan,amount_paid,status,progress_percent,start_date,target_completion_date,created_at,completed_at,assigned_designer_id")
+      .select("id,request_id,project_code,customer_name,whatsapp_number,service_name_snapshot,package_name_snapshot,output_summary_snapshot,free_revision_count,additional_revision_fee,total_amount,base_service_amount,dp_percentage,dp_amount,payment_plan,amount_paid,status,progress_percent,start_date,target_completion_date,created_at,completed_at,assigned_designer_id,final_revision_fee,final_revision_note,final_legacy_balance,final_acc_confirmed_at")
       .eq("id", session.project_id)
       .maybeSingle(),
     db.from("design_invoices")
@@ -146,18 +152,6 @@ export const getProjectPortalData = cache(async (): Promise<ProjectPortalData> =
       .eq("visible_to_customer", true)
       .order("event_date", { ascending: true })
       .order("id", { ascending: true }),
-    db.from("design_revision_requests")
-      .select("id,revision_number,description,additional_fee,status,requested_at,completed_at,attachment_paths")
-      .eq("project_id", session.project_id)
-      .order("requested_at", { ascending: true })
-      .order("id", { ascending: true }),
-    db.from("design_project_files")
-      .select("id,file_category,file_name,storage_path,mime_type,file_size,created_at")
-      .eq("project_id", session.project_id)
-      .eq("visible_to_customer", true)
-      .eq("file_category", "preview")
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true }),
     db.from("design_payment_methods")
       .select("id,name,bank_name,account_name,account_number,qr_image_path,instructions")
       .eq("is_active", true)
@@ -165,7 +159,7 @@ export const getProjectPortalData = cache(async (): Promise<ProjectPortalData> =
       .order("id", { ascending: true })
       .limit(30),
     db.from("design_service_settings").select("allow_full_payment").eq("id", true).maybeSingle(),
-    db.from("design_testimonials").select("status").eq("project_id", session.project_id).maybeSingle(),
+    db.from("design_testimonials").select("status,rating,testimonial").eq("project_id", session.project_id).maybeSingle(),
   ]);
 
   if (projectResult.error || !projectResult.data) {
@@ -182,20 +176,6 @@ export const getProjectPortalData = cache(async (): Promise<ProjectPortalData> =
     ? await db.from("design_team_members").select("display_name").eq("id", project.assigned_designer_id).maybeSingle()
     : { data: null };
 
-  const files = await Promise.all((fileResult.data ?? []).map(async (file) => {
-    const { data: signed } = await db.storage
-      .from("design-project-private")
-      .createSignedUrl(file.storage_path, 60 * 60);
-    return {
-      id: file.id,
-      fileCategory: file.file_category,
-      fileName: file.file_name,
-      fileSize: Number(file.file_size ?? 0),
-      createdAt: file.created_at,
-      url: signed?.signedUrl ?? null,
-    };
-  }));
-
   const paymentMethods = (paymentMethodsResult.data ?? []).map((method) => {
     const qrPath = getPaymentMethodQrUrl(method.qr_image_path);
     let qrImagePath: string | null = null;
@@ -211,20 +191,23 @@ export const getProjectPortalData = cache(async (): Promise<ProjectPortalData> =
 
   if (invoiceResult.error) console.error("Project portal invoice load failed:", invoiceResult.error.message);
   if (eventResult.error) console.error("Project portal event load failed:", eventResult.error.message);
-  if (revisionResult.error) console.error("Project portal revision load failed:", revisionResult.error.message);
-  if (fileResult.error) console.error("Project portal file load failed:", fileResult.error.message);
   if (paymentMethodsResult.error) console.error("Project portal payment method load failed:", paymentMethodsResult.error.message);
+  if (testimonialResult.error) console.error("Project portal testimonial load failed:", testimonialResult.error.message);
 
   return {
     project: { ...project, customer_city: requestResult.data?.customer_city ?? null } as ProjectPortalProject,
     invoices: (invoiceResult.data ?? []) as ProjectPortalInvoice[],
     events: (eventResult.data ?? []) as ProjectPortalEvent[],
-    revisions: (revisionResult.data ?? []) as ProjectPortalRevision[],
-    files,
+    revisions: [],
+    files: [],
     designerName: designerResult.data?.display_name ?? null,
     paymentMethods,
-    billingLoadError: Boolean(invoiceResult.error || revisionResult.error),
+    billingLoadError: Boolean(invoiceResult.error),
     allowFullPayment: settingsResult.data?.allow_full_payment ?? true,
     testimonialStatus: testimonialResult.data?.status ?? null,
+    testimonialLookupFailed: Boolean(testimonialResult.error),
+    testimonial: !testimonialResult.error && testimonialResult.data
+      ? { rating: testimonialResult.data.rating, testimonial: testimonialResult.data.testimonial }
+      : null,
   };
 });
