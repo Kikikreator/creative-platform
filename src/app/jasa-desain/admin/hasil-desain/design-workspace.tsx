@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { safeReferenceLinks } from "@/lib/jasa-desain/revision-billing";
 import styles from "./design-workspace.module.css";
+import projectStyles from "../proyek/project-admin-manager.module.css";
 
 type DesignFile = {
   id: string;
@@ -89,6 +90,12 @@ function statusClass(status: string) {
   return styles.statusNeutral;
 }
 
+function tableStatusClass(status: string) {
+  if (status === "completed") return projectStyles.statusSuccess;
+  if (["waiting_dp_payment", "waiting_customer_review", "waiting_final_payment", "waiting_final_delivery", "revision", "submitted", "awaiting_payment_approval"].includes(status)) return projectStyles.statusAttention;
+  return projectStyles.statusNeutral;
+}
+
 export default function DesignWorkspace({
   projects,
   initialTab = "results",
@@ -147,53 +154,74 @@ export default function DesignWorkspace({
 
       {loadError && <p className={styles.error}>{loadError}</p>}
 
-      <div className={styles.tabs} role="tablist" aria-label="Hasil desain dan pengawasan revisi">
-        <button type="button" role="tab" aria-selected={tab === "results"} className={tab === "results" ? styles.tabActive : ""} onClick={() => changeTab("results")}>
+      <div className={`${projectStyles.tabs} ${styles.tableTabs}`} role="tablist" aria-label="Hasil desain dan pengawasan revisi">
+        <button type="button" role="tab" aria-selected={tab === "results"} className={tab === "results" ? projectStyles.tabActive : ""} onClick={() => changeTab("results")}>
           <Images size={16} /> Hasil desain <span>{resultProjects.length}</span>
         </button>
-        <button type="button" role="tab" aria-selected={tab === "revisions"} className={tab === "revisions" ? styles.tabActive : ""} onClick={() => changeTab("revisions")}>
+        <button type="button" role="tab" aria-selected={tab === "revisions"} className={tab === "revisions" ? projectStyles.tabActive : ""} onClick={() => changeTab("revisions")}>
           <MessageSquareText size={16} /> Pengawasan revisi <span>{revisionProjects.length}</span>
         </button>
       </div>
 
       {!visibleProjects.length ? (
-        <div className={styles.empty}>
+        <div className={projectStyles.empty}>
           {tab === "results" ? <Images size={30} /> : <MessageSquareText size={30} />}
           <strong>{tab === "results" ? "Belum ada hasil desain" : "Belum ada data revisi"}</strong>
-          <span>{tab === "results" ? "Proyek yang memiliki preview atau arsip final akan tampil sebagai satu kartu di sini." : "Pengajuan revisi dari klien akan dikelompokkan berdasarkan proyek."}</span>
+          <span>{tab === "results" ? "Proyek yang memiliki preview atau arsip final akan tampil di sini." : "Pengajuan revisi dari klien akan dikelompokkan berdasarkan proyek."}</span>
         </div>
       ) : (
-        <div className={styles.projectGrid}>
-          {visibleProjects.map((project) => {
-            const previewCount = project.files.filter((file) => file.file_category === "preview").length;
-            const finalCount = project.files.filter((file) => file.file_category === "final").length;
-            const latestRevision = project.revisions[0];
-            return (
-              <button type="button" key={project.id} className={styles.projectCard} onClick={() => setSelected(project)}>
-                <span className={styles.cardTop}>
-                  <span className={styles.projectIcon}>{tab === "results" ? <FileImage size={19} /> : <MessageSquareText size={19} />}</span>
-                  <span className={`${styles.status} ${statusClass(tab === "results" ? project.status : latestRevision?.status ?? project.status)}`}>
-                    {tab === "results" ? statusLabels[project.status] ?? project.status : revisionLabels[latestRevision?.status ?? ""] ?? latestRevision?.status}
-                  </span>
-                </span>
-                <span className={styles.projectName}>{project.customer_name}</span>
-                <span className={styles.projectType}>{project.service_name_snapshot}</span>
-                <span className={styles.projectCode}>{project.project_code}</span>
-                <span className={styles.cardDivider} />
-                {tab === "results" ? (
-                  <span className={styles.cardMeta}>
-                    <span>{previewCount} preview</span><span>{finalCount} arsip final</span>
-                  </span>
-                ) : (
-                  <span className={styles.cardMeta}>
-                    <span>{project.revisions.length} pengajuan revisi</span>
-                    <span>{latestRevision ? dateLabel(latestRevision.requested_at) : ""}</span>
-                  </span>
-                )}
-                <span className={styles.cardFooter}><span>Desainer: {project.designer_name || "Belum ditetapkan"}</span><span className={styles.detailAction}><Eye size={14} /> Detail</span></span>
-              </button>
-            );
-          })}
+        <div className={`${projectStyles.tableWrap} ${styles.tableScroll}`} role="region" aria-label={tab === "results" ? "Daftar hasil desain" : "Daftar revisi proyek"} tabIndex={0}>
+          <table className={`${projectStyles.table} ${styles.projectTable}`}>
+            <colgroup>
+              <col style={{ width: "23%" }}/>
+              <col style={{ width: "20%" }}/>
+              <col style={{ width: "13%" }}/>
+              <col style={{ width: "20%" }}/>
+              <col style={{ width: "15%" }}/>
+              <col style={{ width: "9%" }}/>
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Klien / proyek</th>
+                <th scope="col">Jenis desain</th>
+                <th scope="col">Desainer</th>
+                <th scope="col">{tab === "results" ? "File desain" : "Pengajuan revisi"}</th>
+                <th scope="col">Status</th>
+                <th scope="col" aria-label="Aksi"/>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleProjects.map((project) => {
+                const previewCount = project.files.filter((file) => file.file_category === "preview").length;
+                const finalCount = project.files.filter((file) => file.file_category === "final").length;
+                const latestRevision = project.revisions[0];
+                const status = tab === "results" ? project.status : latestRevision?.status ?? project.status;
+                const label = (tab === "results" ? statusLabels[status] : revisionLabels[status]) ?? status.replaceAll("_", " ");
+                return (
+                  <tr key={project.id} onClick={() => setSelected(project)}>
+                    <td>
+                      <button type="button" className={projectStyles.projectButton} onClick={() => setSelected(project)} aria-label={`Lihat detail ${project.customer_name}`}>
+                        <strong>{project.customer_name}</strong><small>{project.project_code}</small>
+                      </button>
+                    </td>
+                    <td><span className={projectStyles.serviceCell}>{project.service_name_snapshot}</span></td>
+                    <td><span className={projectStyles.designerCell}>{project.designer_name || "Belum ditetapkan"}</span></td>
+                    <td>
+                      {tab === "results" ? <>
+                        <span className={projectStyles.serviceCell}>{previewCount} preview</span>
+                        <small className={projectStyles.packageCell}>{finalCount} arsip final</small>
+                      </> : <>
+                        <span className={projectStyles.serviceCell}>{project.revisions.length} pengajuan revisi</span>
+                        {latestRevision && <small className={projectStyles.packageCell}>{dateLabel(latestRevision.requested_at)}</small>}
+                      </>}
+                    </td>
+                    <td><span className={`${projectStyles.status} ${tableStatusClass(status)}`}>{label}</span></td>
+                    <td><button type="button" className={projectStyles.detailButton} onClick={(event) => { event.stopPropagation(); setSelected(project); }} aria-label={`Lihat detail ${project.customer_name}`}><Eye size={14}/> Detail</button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 

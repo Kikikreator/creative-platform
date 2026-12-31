@@ -73,16 +73,22 @@
 .packageTitleRow {
   display: flex;
   min-width: 0;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.packageTitleRow h3 {
+  flex: 1 1 120px;
+  overflow-wrap: anywhere;
 }
 .recommended {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  align-self: center;
-  margin: 0;
+  align-self: flex-start;
+  margin: 1px 0 0 auto;
+  max-width: 100%;
   border: 1px solid rgba(23, 181, 34, .2);
   border-radius: 999px;
   padding: 5px 10px;
@@ -91,7 +97,9 @@
   font-size: 10px;
   font-weight: 650;
   line-height: 1.2;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 5px 14px rgba(0, 94, 6, .09), inset 0 1px 0 rgba(255, 255, 255, .9);

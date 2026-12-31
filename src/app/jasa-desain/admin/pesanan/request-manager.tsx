@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ClipboardList, Eye, LoaderCircle, MessageCircle, UserRound, X } from "lucide-react";
 import { createProjectFromRequest, markRequestReviewed } from "./actions";
 import { formatIDR } from "../../catalog-data";
 import styles from "./request-manager.module.css";
+import projectStyles from "../proyek/project-admin-manager.module.css";
 import { pasteFormattedTextUncontrolled } from "@/lib/jasa-desain/text-format";
 
 type ReferenceFile = { original_name: string; storage_path: string; mime_type: string; file_size: number; signed_url?: string | null };
@@ -34,11 +35,55 @@ const projectStatusLabels: Record<string, string> = {
 };
 
 type RequestTab = "requests" | "active" | "completed";
+type BadgeTone = "green" | "amber" | "blue" | "purple" | "red" | "neutral";
+
+function requestStatus(status: string): { label: string; tone: BadgeTone } {
+  if (status === "submitted") return { label: "Baru", tone: "amber" };
+  if (status === "reviewed") return { label: "Ditinjau", tone: "blue" };
+  if (status === "accepted") return { label: "Diterima", tone: "green" };
+  if (status === "rejected" || status === "cancelled") {
+    return { label: status === "rejected" ? "Ditolak" : "Dibatalkan", tone: "red" };
+  }
+  return { label: status.replaceAll("_", " "), tone: "neutral" };
+}
+
+function projectTone(status: string | null | undefined): BadgeTone {
+  if (status === "completed") return "green";
+  if (status === "scheduled" || status === "in_progress") return "blue";
+  if (status === "revision") return "purple";
+  if (status?.startsWith("waiting_")) return "amber";
+  if (status === "cancelled") return "red";
+  return "neutral";
+}
+
+function paymentTone(status: string | null | undefined): BadgeTone {
+  const value = (status ?? "").toLowerCase();
+  if (value.includes("ditolak") || value.includes("dibatalkan")) return "red";
+  if (value === "lunas" || value.includes("terverifikasi")) return "green";
+  if (value.includes("menunggu")) return "amber";
+  return "neutral";
+}
+
+function dateLabel(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Jakarta" }).format(date);
+}
+
+function OrderBadge({ label, tone }: { label: string; tone: BadgeTone }) {
+  const toneClass = tone === "green" ? projectStyles.statusSuccess
+    : tone === "amber" || tone === "purple" ? projectStyles.statusAttention
+    : tone === "red" ? styles.statusDanger
+    : projectStyles.statusNeutral;
+  return <span className={`${projectStyles.status} ${toneClass}`}>{label}</span>;
+}
 
 export default function OrderRequestManager({ requests, designers, dpPercentage, pendingCount }: { requests: RequestRow[]; designers: Designer[]; dpPercentage: number; pendingCount: number }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<RequestRow | null>(null);
+  const selectedId = selectedRequest?.id ?? null;
   const [activeTab, setActiveTab] = useState<RequestTab>("requests");
   const router = useRouter();
+  const modalBodyRef = useRef<HTMLDivElement>(null);
   const [busy, startTransition] = useTransition();
   const [message, setMessage] = useState<Record<string, string>>({});
   const [issued, setIssued] = useState<Record<string, Record<string, unknown>>>({});
@@ -53,6 +98,21 @@ export default function OrderRequestManager({ requests, designers, dpPercentage,
   const activeItems = requests.filter((item) => item.status === "converted" && item.project_status !== "completed" && item.project_status !== "cancelled");
   const completedItems = requests.filter((item) => item.status === "converted" && item.project_status === "completed");
   const visibleItems = activeTab === "requests" ? requestItems : activeTab === "active" ? activeItems : completedItems;
+
+  // The dialog lives outside the table, so horizontal scrolling never clips
+  // it. Keep the confirmation accessible even if the newly created project
+  // moves outside the current month filter and leaves the refreshed list.
+  const result = selectedId ? issued[selectedId] : undefined;
+  const item = requests.find((request) => request.id === selectedId)
+    ?? ((busy || result) ? selectedRequest : null);
+
+  // After confirming an order at the end of the brief, bring the new
+  // project summary and invoice/portal actions straight into view.
+  useEffect(() => {
+    if (result || item?.status === "converted") {
+      modalBodyRef.current?.scrollTo({ top: 0, behavior: "auto" });
+    }
+  }, [result, item?.status, selectedId]);
 
   function createProject(event: React.FormEvent<HTMLFormElement>, id: string) {
     event.preventDefault();
@@ -93,56 +153,93 @@ export default function OrderRequestManager({ requests, designers, dpPercentage,
   }
 
   return <div className={styles.list}>
-    <div className={styles.workflowTabs} role="tablist" aria-label="Status pesanan">
-      <button type="button" role="tab" aria-selected={activeTab === "requests"} className={activeTab === "requests" ? styles.workflowTabActive : ""} onClick={() => setActiveTab("requests")}>Permintaan baru <span>{requestItems.length}</span></button>
-      <button type="button" role="tab" aria-selected={activeTab === "active"} className={activeTab === "active" ? styles.workflowTabActive : ""} onClick={() => setActiveTab("active")}>Proyek berjalan <span>{activeItems.length}</span></button>
-      <button type="button" role="tab" aria-selected={activeTab === "completed"} className={activeTab === "completed" ? styles.workflowTabActive : ""} onClick={() => setActiveTab("completed")}>Selesai <span>{completedItems.length}</span></button>
+    <div className={`${projectStyles.tabs} ${styles.requestTabs}`} role="tablist" aria-label="Status pesanan">
+      <button type="button" role="tab" aria-selected={activeTab === "requests"} className={activeTab === "requests" ? projectStyles.tabActive : ""} onClick={() => setActiveTab("requests")}>Permintaan baru <span>{requestItems.length}</span></button>
+      <button type="button" role="tab" aria-selected={activeTab === "active"} className={activeTab === "active" ? projectStyles.tabActive : ""} onClick={() => setActiveTab("active")}>Proyek berjalan <span>{activeItems.length}</span></button>
+      <button type="button" role="tab" aria-selected={activeTab === "completed"} className={activeTab === "completed" ? projectStyles.tabActive : ""} onClick={() => setActiveTab("completed")}>Selesai <span>{completedItems.length}</span></button>
     </div>
     <div className={styles.listMeta}><span>{visibleItems.length} {activeTab === "requests" ? "permintaan" : "proyek"} pada daftar ini</span><span>{activeTab === "requests" ? `${pendingCount} perlu ditinjau` : "Status diperbarui otomatis"}</span></div>
-    {!visibleItems.length ? <div className={styles.empty}><ClipboardList size={28} /><strong>{activeTab === "requests" ? "Belum ada permintaan baru" : activeTab === "active" ? "Belum ada proyek berjalan" : "Belum ada proyek selesai"}</strong><span>{activeTab === "requests" ? "Pesanan baru dari konsumen akan muncul di sini." : activeTab === "active" ? "Pesanan yang sudah dikonfirmasi akan tampil di sini selama masih dikerjakan." : "Proyek akan masuk ke tab ini setelah admin mengonfirmasi pengiriman file final melalui WhatsApp."}</span></div> : visibleItems.map((item) => {
-      const result = issued[item.id];
-      return <article className={styles.card} key={item.id}>
-        <button type="button" className={styles.cardHead} onClick={() => setSelectedId(item.id)} aria-label={`Lihat detail pesanan ${item.customer_name}`} >
-          <span className={styles.cardIcon}><ClipboardList size={18} /></span>
-          <span className={styles.cardIdentity}><strong>{item.customer_name}</strong><small>{item.request_no} · {item.service_name_snapshot}</small></span>
-          <span className={`${styles.status} ${item.payment_status ? item.payment_status.includes("ditolak") ? styles.paymentRejected : styles.paymentStatus : ""}`}>{item.payment_status ?? (item.status === "reviewed" ? "Ditinjau" : item.status === "accepted" ? "Diterima" : "Baru")}</span>
-          {item.status === "converted" && <span className={`${styles.workStatus} ${item.project_status === "completed" ? styles.workStatusDone : ""}`}>{projectStatusLabels[item.project_status ?? ""] ?? "Proyek aktif"}</span>}
-          <span className={styles.viewDetail}><Eye size={15}/> Detail</span>
-        </button>
-        {selectedId === item.id && <div className={styles.modalBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setSelectedId(null); }}>
+    {!visibleItems.length ? (
+      <div className={projectStyles.empty} role="status">
+        <ClipboardList size={28} aria-hidden="true"/>
+        <strong>{activeTab === "requests" ? "Belum ada permintaan baru" : activeTab === "active" ? "Belum ada proyek berjalan" : "Belum ada proyek selesai"}</strong>
+        <span>{activeTab === "requests" ? "Pesanan baru dari konsumen akan muncul di sini." : activeTab === "active" ? "Pesanan yang sudah dikonfirmasi akan tampil di sini selama masih dikerjakan." : "Proyek akan masuk ke tab ini setelah admin mengonfirmasi pengiriman file final melalui WhatsApp."}</span>
+      </div>
+    ) : (
+      <div className={`${projectStyles.tableWrap} ${styles.tableScroll}`} role="region" aria-label="Daftar permintaan pesanan" tabIndex={0}>
+        <table className={projectStyles.table} aria-label={activeTab === "requests" ? "Permintaan baru" : activeTab === "active" ? "Proyek berjalan" : "Proyek selesai"}>
+          <colgroup>
+            <col style={{ width: "23%" }}/>
+            <col style={{ width: "23%" }}/>
+            <col style={{ width: "20%" }}/>
+            <col style={{ width: "21%" }}/>
+            <col style={{ width: "13%" }}/>
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">Klien / pesanan</th>
+              <th scope="col">Jenis desain</th>
+              <th scope="col">{activeTab === "requests" ? "Tanggal masuk" : "Pembayaran"}</th>
+              <th scope="col">{activeTab === "requests" ? "Status permintaan" : "Status proyek"}</th>
+              <th scope="col" aria-label="Aksi"/>
+            </tr>
+          </thead>
+          <tbody>
+            {visibleItems.map((row) => {
+              const requestState = requestStatus(row.status);
+              return (
+                <tr key={row.id} onClick={() => setSelectedRequest(row)}>
+                  <td>
+                    <button type="button" className={projectStyles.projectButton}
+                      aria-label={`Lihat detail pesanan ${row.customer_name}`} onClick={() => setSelectedRequest(row)}>
+                      <strong>{row.customer_name}</strong>
+                      <small>{row.request_no}</small>
+                    </button>
+                  </td>
+                  <td>
+                    <span className={projectStyles.serviceCell}>{row.service_name_snapshot}</span>
+                    {row.package_name_snapshot && <small className={projectStyles.packageCell}>{row.package_name_snapshot}</small>}
+                  </td>
+                  <td>{activeTab === "requests"
+                    ? <span className={projectStyles.designerCell}><time dateTime={row.created_at}>{dateLabel(row.created_at)}</time></span>
+                    : <OrderBadge label={row.payment_status ?? "Belum tersedia"} tone={paymentTone(row.payment_status)}/>}
+                  </td>
+                  <td>{activeTab === "requests"
+                    ? <OrderBadge label={requestState.label} tone={requestState.tone}/>
+                    : <OrderBadge label={projectStatusLabels[row.project_status ?? ""] ?? "Proyek aktif"} tone={projectTone(row.project_status)}/>}
+                  </td>
+                  <td>
+                    <button type="button" className={projectStyles.detailButton}
+                      onClick={(event) => { event.stopPropagation(); setSelectedRequest(row); }} aria-label={`Lihat detail ${row.customer_name}`}>
+                      <Eye size={14} aria-hidden="true"/> Detail
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+    {item && <div className={styles.modalBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setSelectedRequest(null); }}>
           <section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby={`order-detail-${item.id}`}>
             <header className={styles.modalHeader}>
               <div><span className={styles.modalKicker}>DETAIL PERMINTAAN</span><h2 id={`order-detail-${item.id}`}>{item.customer_name}</h2><p>{item.request_no} · {item.service_name_snapshot}</p></div>
-              <button type="button" className={styles.modalClose} onClick={() => setSelectedId(null)} disabled={busy} aria-label="Tutup detail"><X size={18}/></button>
+              <button type="button" className={styles.modalClose} onClick={() => setSelectedRequest(null)} disabled={busy} aria-label="Tutup detail"><X size={18}/></button>
             </header>
-            <div className={styles.body}>
-          <div className={styles.summaryGrid}>
-            <div><small>WhatsApp</small><strong>{item.whatsapp_number}</strong></div>
-            <div><small>Domisili</small><strong>{item.customer_city || "Belum diisi"}</strong></div>
-            <div><small>Paket</small><strong>{item.package_name_snapshot}</strong></div>
-            <div><small>Harga awal</small><strong>{item.pricing_mode === "custom" ? "Custom quotation" : formatIDR(item.price_snapshot ?? 0)}</strong></div>
-            <div><small>Preferensi mulai</small><strong>{item.preferred_start_date || "Fleksibel"}</strong></div>
-          </div>
-          {item.project_code && <div className={styles.projectPaymentSummary}>
-            <div><small>Kode proyek</small><strong>{item.project_code}</strong></div>
-            <div><small>Desainer ditugaskan</small><strong>{item.assigned_designer_name || "Belum ditetapkan"}</strong>{item.assigned_designer_email && <small>{item.assigned_designer_email}</small>}</div>
-            <div><small>Total proyek</small><strong>{formatIDR(item.total_amount ?? 0)}</strong></div>
-            <div><small>Sudah dibayar</small><strong>{formatIDR(item.amount_paid ?? 0)}</strong></div>
-            <div><small>Status pekerjaan</small><strong>{projectStatusLabels[item.project_status ?? ""] ?? "Belum tersedia"}</strong></div>
-          </div>}
-          <div className={styles.brief}><strong>Brief konsumen</strong>{Object.entries(item.brief ?? {}).map(([key, value]) => <div className={styles.briefItem} key={key}><b>{key.replaceAll("_", " ")}</b><pre>{String(value ?? "-")}</pre></div>)}</div>
-          {!!item.reference_links?.length && <div className={styles.references}><strong>Tautan referensi</strong>{item.reference_links.map((url) => <a href={url} target="_blank" rel="noreferrer" key={url}>{url}</a>)}</div>}
-          {!!item.reference_files?.length && <div className={styles.references}><strong>File referensi yang diunggah</strong>{item.reference_files.map((file) => file.signed_url ? <a href={file.signed_url} target="_blank" rel="noreferrer" key={file.storage_path}>{file.original_name} · {(file.file_size / (1024 * 1024)).toFixed(1)} MB</a> : <span key={file.storage_path}>{file.original_name} · tautan file belum tersedia</span>)}</div>}
+            <div className={styles.body} ref={modalBodyRef}>
           {item.status === "converted" ? <div className={styles.issued}>
             <span className={styles.issuedIcon}><Check size={18}/></span>
             <div className={styles.issuedContent}>
-              <div className={styles.issuedTitle}><strong>Permintaan sudah menjadi proyek</strong><span>{item.project_status === "completed" ? "Selesai" : "Proyek berjalan"}</span></div>
+              <div className={styles.issuedTitle}><strong>Permintaan sudah menjadi proyek</strong><OrderBadge label={projectStatusLabels[item.project_status ?? ""] ?? "Belum tersedia"} tone={projectTone(item.project_status)}/></div>
               <div className={styles.issuedDetails}>
                 <div><small>Kode proyek</small><b>{item.project_code ?? "Sudah dibuat"}</b></div>
                 <div><small>Invoice awal</small><b>{item.invoice_number ?? "Belum tersedia"}</b></div>
                 <div><small>Skema pembayaran</small><b>{item.initial_invoice_type === "full" ? "Pembayaran penuh" : "DP awal"}</b></div>
                 <div><small>Status pembayaran</small><b>{item.payment_status ?? "Belum tersedia"}</b></div>
-                <div><small>Status pekerjaan</small><b>{projectStatusLabels[item.project_status ?? ""] ?? "Belum tersedia"}</b></div>
+                <div><small>Desainer ditugaskan</small><b>{item.assigned_designer_name || "Belum ditetapkan"}</b>{item.assigned_designer_email && <small>{item.assigned_designer_email}</small>}</div>
+                <div><small>Total proyek</small><b>{item.total_amount == null ? "Belum tersedia" : formatIDR(item.total_amount)}</b></div>
+                <div><small>Sudah dibayar</small><b>{item.amount_paid == null ? "Belum tersedia" : formatIDR(item.amount_paid)}</b></div>
               </div>
               <div className={styles.invoiceActions}>
                 {item.invoice_id && <a className={styles.downloadInvoice} href={`/jasa-desain/admin/invoice/${item.invoice_id}`}>Lihat invoice</a>}
@@ -152,7 +249,7 @@ export default function OrderRequestManager({ requests, designers, dpPercentage,
           </div> : result ? <div className={styles.issued}>
             <span className={styles.issuedIcon}><Check size={18}/></span>
             <div className={styles.issuedContent}>
-              <div className={styles.issuedTitle}><strong>Invoice awal berhasil diterbitkan</strong><span>Proyek berjalan</span></div>
+              <div className={styles.issuedTitle}><strong>Invoice awal berhasil diterbitkan</strong><OrderBadge label="Proyek berjalan" tone="green"/></div>
               <div className={styles.issuedDetails}>
                 <div><small>Kode proyek</small><b>{String(result.project_code)}</b></div>
                 <div><small>Invoice awal</small><b>{String(result.invoice_number)}</b></div>
@@ -164,7 +261,18 @@ export default function OrderRequestManager({ requests, designers, dpPercentage,
                 <button type="button" className={styles.downloadInvoice} onClick={() => sendPortalAccess(item.whatsapp_number, item.customer_name, String(result.project_code), String(result.invoice_number))}><MessageCircle size={13}/> Kirim akses portal</button>
               </div>
             </div>
-          </div> : <form className={styles.assignForm} onSubmit={(event) => createProject(event, item.id)}>
+          </div> : null}
+          <div className={styles.summaryGrid}>
+            <div><small>WhatsApp</small><strong>{item.whatsapp_number}</strong></div>
+            <div><small>Domisili</small><strong>{item.customer_city || "Belum diisi"}</strong></div>
+            <div><small>Paket</small><strong>{item.package_name_snapshot}</strong></div>
+            <div><small>Harga awal</small><strong>{item.pricing_mode === "custom" ? "Custom quotation" : formatIDR(item.price_snapshot ?? 0)}</strong></div>
+            <div><small>Preferensi mulai</small><strong>{item.preferred_start_date || "Fleksibel"}</strong></div>
+          </div>
+          <div className={styles.brief}><strong>Brief konsumen</strong>{Object.entries(item.brief ?? {}).map(([key, value]) => <div className={styles.briefItem} key={key}><b>{key.replaceAll("_", " ")}</b><pre>{String(value ?? "-")}</pre></div>)}</div>
+          {!!item.reference_links?.length && <div className={styles.references}><strong>Tautan referensi</strong>{item.reference_links.map((url) => <a href={url} target="_blank" rel="noreferrer" key={url}>{url}</a>)}</div>}
+          {!!item.reference_files?.length && <div className={styles.references}><strong>File referensi yang diunggah</strong>{item.reference_files.map((file) => file.signed_url ? <a href={file.signed_url} target="_blank" rel="noreferrer" key={file.storage_path}>{file.original_name} · {(file.file_size / (1024 * 1024)).toFixed(1)} MB</a> : <span key={file.storage_path}>{file.original_name} · tautan file belum tersedia</span>)}</div>}
+          {item.status !== "converted" && !result && <form className={styles.assignForm} onSubmit={(event) => createProject(event, item.id)}>
             <input type="hidden" name="pricingMode" value={item.pricing_mode} />
             <div className={styles.formTitle}><UserRound size={16} /><strong>Konfirmasi proyek dan terbitkan invoice awal</strong></div>
             <div className={styles.formGrid}>
@@ -187,7 +295,5 @@ export default function OrderRequestManager({ requests, designers, dpPercentage,
             </div>
           </section>
         </div>}
-      </article>;
-    })}
   </div>;
 }

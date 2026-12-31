@@ -67,3 +67,17 @@
 .modalFooter button{min-height:35px;border:1px solid #dfe8df;border-radius:9px;padding:0 13px;background:#fff;color:#526253;font-size:11px;font-weight:650;cursor:pointer}
 @media(max-width:1050px){.projectGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.pageHeading{align-items:flex-start;flex-direction:column}.projectGrid,.fileGrid{grid-template-columns:1fr}.tabs{overflow-x:auto}.tabs button{flex:0 0 auto}.backdrop{padding:10px}.modal{max-height:94vh}.modalHeader{padding:16px}.modalBody{padding:13px}.modalFooter{padding:11px 14px}}
+
+/* The result/revision lists share the Proyek table and typography. */
+.tableTabs { overflow-x: auto; }
+.tableTabs button { flex: 0 0 auto; white-space: nowrap; }
+.tableScroll {
+  min-width: 0;
+  max-width: 100%;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #c2d5c3 #f2f5f2;
+}
+.tableScroll:focus-visible { outline: 2px solid #80bb83; outline-offset: -2px; }
+.projectTable td { overflow-wrap: anywhere; }
+.projectTable td:last-child { white-space: nowrap; }

@@ -642,3 +642,242 @@
   .taskTabs { display: grid; grid-template-columns: 1fr 1fr; }
   .taskTabs button { justify-content: center; padding-inline: 8px; }
 }
+
+/* Tugas Saya: compact, five-column table. Scoped so other views are untouched. */
+.tablePanel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #e0e9e0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(29, 54, 31, .035);
+}
+.tableScroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-color: #c2d5c3 #f2f5f2;
+  scrollbar-width: thin;
+}
+.tableScroll:focus-visible {
+  outline: 2px solid #80bb83;
+  outline-offset: -2px;
+  border-radius: 13px;
+}
+.taskTable {
+  width: 100%;
+  min-width: 850px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+}
+.tableColClient { width: 23%; }
+.tableColType { width: 21%; }
+.tableColProgress { width: 22%; }
+.tableColStatus { width: 18%; }
+.tableColAction { width: 16%; }
+.taskTable th {
+  border-bottom: 1px solid #e5ece5;
+  background: #f7faf7;
+  padding: 14px 17px;
+  vertical-align: middle;
+}
+.taskTable th > span {
+  color: #526453;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .005em;
+  white-space: nowrap;
+}
+.taskTable td {
+  border-bottom: 1px solid #edf1ed;
+  padding: 18px 17px;
+  vertical-align: middle;
+  background: #fff;
+  transition: background .15s ease;
+}
+.taskTable tbody tr:last-child td { border-bottom: 0; }
+.taskTable tbody tr:hover td { background: #fafdfa; }
+.taskTable th:first-child,
+.taskTable td:first-child { padding-left: 22px; }
+.taskTable th:last-child,
+.taskTable td:last-child { padding-right: 22px; }
+.tableClient {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #203023;
+  font: inherit;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.tableClient strong,
+.tableType strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.45;
+}
+.tableClient:hover strong { color: #087d17; }
+.tableAvatar {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border: 1px solid #dcebdc;
+  border-radius: 12px;
+  background: linear-gradient(145deg,#f6fbf6,#eaf5ea);
+  color: #16772a;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: -.02em;
+}
+.tableType {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  color: #354637;
+}
+.tableType small {
+  color: #748176;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.tableProgress { display: grid; min-width: 0; gap: 7px; }
+.tableProgressTop { display: flex; min-width: 0; align-items: center; gap: 9px; }
+.tableProgressTrack {
+  height: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #eaf0ea;
+}
+.tableProgressTrack i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #64c571, #087d17);
+  transition: width .2s ease;
+}
+.tablePercent {
+  min-width: 38px;
+  flex: 0 0 auto;
+  color: #087d17;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.tableProgressMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 7px;
+}
+.tableProgressMeta small {
+  color: #6c7b6e;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.tableEditProgress {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 5px;
+  padding: 3px 5px;
+  background: transparent;
+  color: #087d17;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tableEditProgress:hover { background: #e9f5e9; }
+.tableStatusCell { display: grid; min-width: 0; justify-items: start; gap: 5px; }
+.tableStatusCell > small { color: #936617; font-size: 11px; line-height: 1.4; }
+.tableStatus {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 26px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #e3e9e3;
+  border-radius: 8px;
+  padding: 4px 8px;
+  background: #f4f6f4;
+  color: #637264;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.tableStatus i {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.tableStatus svg { flex: 0 0 auto; }
+.tableStatus[data-tone="completed"] { border-color: #d4ecd7; background: #edf8ee; color: #087d17; }
+.tableStatus[data-tone="working"] { border-color: #d7eee3; background: #ecf8f1; color: #23794b; }
+.tableStatus[data-tone="scheduled"] { border-color: #dce8fa; background: #eff5ff; color: #3568af; }
+.tableStatus[data-tone="revision"] { border-color: #e7ddfa; background: #f5f0fc; color: #7654a7; }
+.tableStatus[data-tone="pending"] { border-color: #f2e5c8; background: #fff8ea; color: #996510; }
+.tableStatus[data-tone="paused"] { border-color: #e4e8e4; background: #f5f6f5; color: #68746a; }
+.taskTable .tableActionCell { text-align: right; }
+.tableBriefButton {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #dbebdc;
+  border-radius: 8px;
+  padding: 0 10px;
+  background: #fff;
+  color: #176d26;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.tableBriefButton svg { flex: 0 0 auto; }
+.tableBriefButton:hover { border-color: #9fcea3; background: #eff8ef; color: #005e06; }
+.tableClient:focus-visible, .tableEditProgress:focus-visible, .tableBriefButton:focus-visible {
+  outline: 2px solid #58a860;
+  outline-offset: 3px;
+  border-radius: 7px;
+}
+@media (max-width: 1100px) {
+  .taskTable td, .taskTable th { padding-inline: 13px; }
+  .taskTable td:first-child, .taskTable th:first-child { padding-left: 16px; }
+  .taskTable td:last-child, .taskTable th:last-child { padding-right: 16px; }
+}
+@media (max-width: 700px) {
+  .tablePanel { border-radius: 12px; }
+  .taskTable th { padding-block: 12px; }
+  .taskTable td { padding-block: 15px; }
+  .tableBriefButton { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .taskTable td, .tableProgressTrack i, .tableBriefButton { transition: none; }
+}

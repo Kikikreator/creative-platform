@@ -6,9 +6,8 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { usePathname, useRouter } from "next/navigation";
 import { CalendarDays, FileText, FolderOpen, House, LogOut, MessageSquare, Wallet } from "lucide-react";
 import type { ProjectPortalData } from "@/lib/jasa-desain/project-portal-data";
-import RoleSwitcher from "../admin/preview/role-switcher";
+import RoleSwitcher, { ReturnToDesignAdmin } from "../admin/preview/role-switcher";
 import { withDummyStage, type DummyStage } from "@/lib/jasa-desain/dummy-portal-data";
-import { DESIGN_ADMIN } from "@/lib/jasa-desain/fixed-preview-routes";
 import styles from "./project-portal-shell.module.css";
 
 const ProjectPortalContext = createContext<(ProjectPortalData & { previewMode: boolean; portalBase: string; portalLink: (href: string) => string }) | null>(null);
@@ -104,7 +103,7 @@ export default function ProjectPortalShell({ data, children, previewBase, previe
             <div className={styles.topbarRight}>
               <span className={styles.customerName}>{data.project.customer_name}</span>
               {previewMode ? <RoleSwitcher active="klien"/> : <span className={styles.securePill}><i /> Akses privat</span>}
-              {previewMode ? <Link href={DESIGN_ADMIN} className={styles.topLogout}>Kembali ke admin</Link> : <button type="button" onClick={logout} disabled={loggingOut} className={styles.topLogout}>
+              {previewMode ? <ReturnToDesignAdmin className={styles.topLogout}/> : <button type="button" onClick={logout} disabled={loggingOut} className={styles.topLogout}>
                 <LogOut size={15} /> {loggingOut ? "Keluar..." : "Keluar"}
               </button>}
             </div>
@@ -121,7 +120,7 @@ export default function ProjectPortalShell({ data, children, previewBase, previe
           </div>
 
           <div className={styles.mobileProjectCode}>{data.project.project_code} · {data.project.customer_name}</div>
-          <div className={styles.content}>{previewMode && <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"><span><strong>Mode pengujian · Proyek dummy</strong> — Data simulasi, bukan transaksi pelanggan</span><Link href={DESIGN_ADMIN} className="font-semibold underline">Kembali ke admin</Link></div>}{children}</div>
+          <div className={styles.content}>{previewMode && <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"><span><strong>Mode pengujian · Proyek dummy</strong> — Data simulasi, bukan transaksi pelanggan</span><ReturnToDesignAdmin className="font-semibold underline"/></div>}{children}</div>
 
           <nav className={styles.mobileNavigation} aria-label="Navigasi portal klien">
             {[...portalNavigation, ...(data.project.status === "completed" ? [{ href: `${portalBase}/testimoni`, label: "Rating & testimoni", icon: MessageSquare, badgeCount: 0 }] : [])].map(({ href, label, icon: Icon, badgeCount }) => (

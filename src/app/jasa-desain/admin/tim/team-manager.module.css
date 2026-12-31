@@ -15,3 +15,60 @@
   pointer-events: none;
   transform: translateY(-50%);
 }
+
+.manager { min-width: 0; margin-top: 24px; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.teamCount { color: #718073; }
+.addButton {
+  display: inline-flex; min-height: 40px; align-items: center; justify-content: center;
+  gap: 8px; border: 1px solid #087d17; border-radius: 9px; padding: 0 15px;
+  background: #087d17; color: #fff; font-weight: 600; cursor: pointer;
+  white-space: nowrap;
+}
+.addButton:hover { background: #005e06; border-color: #005e06; }
+.addButton:disabled, .cancelButton:disabled, .closeButton:disabled { opacity: .6; cursor: wait; }
+.tableScroll {
+  min-width: 0; max-width: 100%; overscroll-behavior-inline: contain;
+  scrollbar-width: thin; scrollbar-color: #c2d5c3 #f2f5f2;
+}
+.tableScroll:focus-visible { outline: 2px solid #80bb83; outline-offset: -2px; }
+.teamTable tbody tr:hover, table.teamTable tbody tr { cursor: default; }
+.teamTable .identity { cursor: default; }
+.teamTable td { overflow-wrap: anywhere; }
+.accountError { display: block; margin-top: 6px; color: #b42318; }
+.successMessage, .errorMessage { margin: 0 0 14px; border: 1px solid #d5ebd5; border-radius: 9px; padding: 12px 14px; background: #f2faf2; color: #087d17; }
+.errorMessage { margin: 14px 0 0; border-color: #f4d7d3; background: #fff3f2; color: #b42318; }
+
+.modal {
+  position: fixed; inset: 0; width: min(680px, calc(100% - 32px));
+  max-width: none; max-height: 92vh; max-height: 92dvh; margin: auto;
+  overflow: hidden; border: 1px solid #e3ebe3; border-radius: 18px;
+  padding: 0; background: #fff; color: #26372a;
+  box-shadow: 0 28px 90px rgba(10,30,12,.24);
+}
+.modal[open] { display: flex; flex-direction: column; }
+.modal::backdrop { background: rgba(15,30,18,.46); backdrop-filter: blur(5px); }
+.modalHeader { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 14px; border-bottom: 1px solid #e9efea; padding: 19px 22px; }
+.modalHeader h2 { margin: 0; }
+.modalHeader p { margin: 5px 0 0; color: #718073; }
+.closeButton { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border: 1px solid #e3ebe3; border-radius: 9px; background: #fff; color: #718073; cursor: pointer; }
+.closeButton:hover { background: #f2f8f2; }
+.form { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow: hidden; }
+.formBody { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 18px 22px; }
+.formNote { margin: 0 0 16px; border: 1px solid #e1ece1; border-radius: 9px; padding: 11px 13px; background: #f5faf5; color: #526653; }
+.formFields { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; border: 0; padding: 0; margin: 0; }
+.formFields > label { min-width: 0; margin: 0; }
+.formFields input { width: 100%; min-width: 0; }
+.fullField { grid-column: 1/-1; }
+.formChecks { min-width: 0; border: 0; margin: 12px 0 0; padding: 0; }
+.formFooter { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid #e9efea; padding: 14px 22px; background: #fff; }
+.cancelButton { min-height: 40px; border: 1px solid #dce8dc; border-radius: 9px; padding: 0 15px; color: #526253; background: #fff; cursor: pointer; }
+.cancelButton:hover { background: #f5faf5; }
+@media (max-width: 560px) {
+  .modal { width: calc(100% - 18px); max-height: 94vh; max-height: 94dvh; border-radius: 14px; }
+  .modalHeader, .formFooter { padding: 14px; }
+  .formBody { padding: 14px; }
+  .formFields { grid-template-columns: 1fr; gap: 12px; }
+  .fullField { grid-column: auto; }
+  .formFooter > button { flex: 1 1 auto; }
+}

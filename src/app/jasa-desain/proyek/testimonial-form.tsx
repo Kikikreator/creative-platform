@@ -70,7 +70,7 @@ export default function TestimonialForm({
       {sent ? (
         <div className="mt-5 rounded-xl border border-[#D5EBD5] bg-[#F2FAF2] p-4">
           <div className="flex items-center gap-2 text-[#087D17]"><CheckCircle2 size={19}/><strong className="text-sm">Testimoni berhasil dikirim</strong></div>
-          <div className="mt-3 flex items-center gap-1 text-[#B8860B]">{Array.from({ length: 5 }, (_, index) => <Star key={index} size={17} fill={index < rating ? "currentColor" : "none"}/>)}</div>
+          <div className="mt-3 flex items-center gap-1 text-[#FFB800]">{Array.from({ length: 5 }, (_, index) => <Star key={index} size={17} fill={index < rating ? "currentColor" : "none"}/>)}</div>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#344536]">“{testimonial}”</p>
           <p className="mt-3 text-xs leading-5 text-[#647565]">{message} Testimoni akan muncul di halaman publik setelah admin menyetujuinya.</p>
           {modal && onClose && <button type="button" onClick={onClose} className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-[#087D17] px-4 text-xs font-bold text-white">Selesai</button>}
@@ -87,7 +87,7 @@ export default function TestimonialForm({
                 aria-checked={rating === value}
                 aria-label={`${value} dari 5 bintang`}
                 onClick={() => setRating(value)}
-                className={`grid h-10 w-10 place-items-center rounded-lg border transition ${rating >= value ? "border-[#E5C76C] bg-[#FFF9E8] text-[#B8860B]" : "border-[#E5E7EB] bg-white text-[#A0AAA0]"}`}
+                className={`grid h-10 w-10 place-items-center rounded-lg border transition ${rating >= value ? "border-[#FFD773] bg-[#FFF9E8] text-[#FFB800]" : "border-[#E5E7EB] bg-white text-[#A0AAA0]"}`}
               ><Star size={19} fill={rating >= value ? "currentColor" : "none"}/></button>)}
               <span className="ml-1 text-[10px] text-[#718073]">{rating ? `${rating} dari 5 bintang` : "Pilih bintang"}</span>
             </div>

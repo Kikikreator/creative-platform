@@ -407,6 +407,84 @@ function ProgressDialog({ project, onClose }: { project: DesignerProject; onClos
   );
 }
 
+/* The task table reuses the existing brief and progress dialogs. Delivery and
+ * revision workspaces keep their own focused views and workflows. */
+function DesignerTaskRow({
+  project,
+  canEditProgress,
+  onOpen,
+}: {
+  project: DesignerProject;
+  canEditProgress: boolean;
+  onOpen: (project: DesignerProject) => void;
+}) {
+  const [progressDialogOpen, setProgressDialogOpen] = useState(false);
+  const progress = displayProgress(project);
+  const initials = project.customer_name.trim().split(/\s+/).filter(Boolean)
+    .slice(0, 2).map(part => part.charAt(0).toUpperCase()).join("") || "K";
+  const statusLabel = statusLabels[project.status] ?? project.status.replaceAll("_", " ");
+  const tone = project.status === "completed" ? "completed"
+    : project.status === "in_progress" ? "working"
+    : project.status === "revision" ? "revision"
+    : project.status === "scheduled" ? "scheduled"
+    : project.status === "on_hold" ? "paused" : "pending";
+  const revisionBlock = project.revisionAwaitingClientApproval ? "Menunggu persetujuan biaya"
+    : project.revisionPaymentPending ? "Menunggu pembayaran revisi" : null;
+
+  return (
+    <tr>
+      <td>
+        <button type="button" className={styles.tableClient} onClick={() => onOpen(project)}
+          aria-label={`Buka detail proyek ${project.customer_name}`} data-jd-type-exception>
+          <span className={styles.tableAvatar} aria-hidden="true" data-jd-type-exception>{initials}</span>
+          <strong>{project.customer_name}</strong>
+        </button>
+      </td>
+      <td>
+        <div className={styles.tableType}>
+          <strong>{project.service_name_snapshot}</strong>
+          {project.package_name_snapshot && <small>{project.package_name_snapshot}</small>}
+        </div>
+      </td>
+      <td>
+        <div className={styles.tableProgress}>
+          <div className={styles.tableProgressTop}>
+            <div className={styles.tableProgressTrack} role="progressbar"
+              aria-label={`Progres proyek ${project.customer_name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+              <i style={{ width: `${progress}%` }}/>
+            </div>
+            <strong className={styles.tablePercent}>{progress}%</strong>
+          </div>
+          <div className={styles.tableProgressMeta}>
+            <small data-jd-type-exception>Target: {formatDate(project.target_completion_date)}</small>
+            {canEditProgress && <button type="button" className={styles.tableEditProgress}
+              data-jd-type-exception onClick={() => setProgressDialogOpen(true)}
+              aria-label={`Atur progres dan status proyek ${project.customer_name}`} title="Atur progres & status">
+              <SlidersHorizontal size={13} aria-hidden="true"/> Atur
+            </button>}
+          </div>
+        </div>
+      </td>
+      <td>
+        <div className={styles.tableStatusCell}>
+          <span className={styles.tableStatus} data-tone={tone} data-jd-type-exception>
+            {tone === "completed" ? <CheckCircle2 size={14} aria-hidden="true"/> : <i aria-hidden="true"/>}
+            {statusLabel}
+          </span>
+          {revisionBlock && <small data-jd-type-exception>{revisionBlock}</small>}
+        </div>
+      </td>
+      <td className={styles.tableActionCell}>
+        <button type="button" className={styles.tableBriefButton} data-jd-type-exception
+          onClick={() => onOpen(project)} aria-label={`Lihat brief proyek ${project.customer_name}`}>
+          <FileText size={15} aria-hidden="true"/> Lihat brief
+        </button>
+        {canEditProgress && progressDialogOpen && <ProgressDialog project={project} onClose={() => setProgressDialogOpen(false)}/>}
+      </td>
+    </tr>
+  );
+}
+
 function DesignerProjectCard({
   project,
   canEditProgress,
@@ -619,25 +697,48 @@ export default function DesignerWorkspace({
           <strong>{emptyTitle}</strong>
           <span>{emptyDescription}</span>
         </div>
+      ) : initialView === "all" ? (
+        <div className={styles.tablePanel}>
+          <div className={styles.tableScroll} role="region" aria-label="Daftar proyek desainer" tabIndex={0}>
+            <table className={styles.taskTable} aria-label={sectionTitle}>
+              <colgroup>
+                <col className={styles.tableColClient}/>
+                <col className={styles.tableColType}/>
+                <col className={styles.tableColProgress}/>
+                <col className={styles.tableColStatus}/>
+                <col className={styles.tableColAction}/>
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col"><span data-jd-type-exception>Nama klien</span></th>
+                  <th scope="col"><span data-jd-type-exception>Tipe desain</span></th>
+                  <th scope="col"><span data-jd-type-exception>Progres</span></th>
+                  <th scope="col"><span data-jd-type-exception>Status</span></th>
+                  <th scope="col" className={styles.tableActionCell}><span data-jd-type-exception>Aksi</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleProjects.map((project) => {
+                  const revisionAwaitingClientApproval = project.revisionAwaitingClientApproval;
+                  const revisionPaymentPending = project.revisionPaymentPending;
+                  const canEditProgress = !readOnly
+                    && activeTaskTab === "tasks"
+                    && ["scheduled", "in_progress", "revision", "on_hold"].includes(project.status)
+                    && !revisionAwaitingClientApproval
+                    && !revisionPaymentPending;
+                  return <DesignerTaskRow key={project.id} project={project}
+                    canEditProgress={canEditProgress} onOpen={setSelectedProject}/>;
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : (
         <div className={styles.list}>
-          {visibleProjects.map((project) => {
-            const revisionAwaitingClientApproval = project.revisionAwaitingClientApproval;
-            const revisionPaymentPending = project.revisionPaymentPending;
-            const canEditProgress = !readOnly && initialView === "all"
-              && activeTaskTab === "tasks"
-              && ["scheduled", "in_progress", "revision", "on_hold"].includes(project.status)
-              && !revisionAwaitingClientApproval
-              && !revisionPaymentPending;
-
-            return <DesignerProjectCard
-              key={project.id}
-              project={project}
-              canEditProgress={canEditProgress}
-              onOpen={setSelectedProject}
-              view={initialView}
-            />;
-          })}
+          {visibleProjects.map((project) => (
+            <DesignerProjectCard key={project.id} project={project} canEditProgress={false}
+              onOpen={setSelectedProject} view={initialView}/>
+          ))}
         </div>
       )}
 

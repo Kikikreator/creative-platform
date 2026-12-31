@@ -1,0 +1,58 @@
+.panel { min-width: 0; border: 1px solid #e5ece5; border-radius: 16px; padding: 24px; background: #fff; }
+.panel h2 { margin: 0; }
+.subtitle { margin: 5px 0 0; color: #68766a; }
+.methodList { margin-top: 16px; border-top: 1px solid #e8eee8; }
+.methodRow { display: flex; align-items: flex-start; gap: 12px; padding: 16px 0; border-bottom: 1px solid #edf2ed; }
+.methodIcon { display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; border-radius: 10px; background: #eff8ef; color: #087d17; }
+.methodInfo { display: grid; min-width: 0; flex: 1; gap: 4px; color: #344638; }
+.methodInfo strong { font-size: 14px; }
+.methodDetails { color: #526253; overflow-wrap: anywhere; }
+.methodInfo small { color: #718073; }
+.instructions { white-space: pre-line; overflow-wrap: anywhere; }
+.editButton, .saveButton { display: inline-flex; min-height: 36px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; border: 1px solid #dce8dc; border-radius: 9px; padding: 0 12px; background: #fff; color: #087d17; cursor: pointer; white-space: nowrap; }
+.editButton:hover { background: #f2faf2; border-color: #c5dfc6; }
+.editButton:disabled, .saveButton:disabled, .closeButton:disabled { opacity: .6; cursor: not-allowed; }
+.success, .error, .empty, .notice { margin: 13px 0 0; padding: 10px 12px; border: 1px solid #d6ead6; border-radius: 9px; background: #f1f9f1; color: #087d17; }
+.error { border-color: #f1d5d1; background: #fff3f2; color: #b42318; }
+.empty { border-color: #e8eee8; background: #f7f9f7; color: #68766a; }
+.notice { border-color: #efdfb7; background: #fff9ed; color: #795820; }
+.modal { position: fixed; inset: 0; width: min(680px, calc(100% - 32px)); max-width: none; max-height: 92vh; max-height: 92dvh; margin: auto; overflow: hidden; border: 1px solid #e3ebe3; border-radius: 18px; padding: 0; background: #fff; color: #26372a; box-shadow: 0 28px 90px rgba(10,30,12,.24); }
+.modal[open] { display: flex; flex-direction: column; }
+.modal::backdrop { background: rgba(15,30,18,.46); backdrop-filter: blur(5px); }
+.modalHeader { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 14px; border-bottom: 1px solid #e9efea; padding: 19px 22px; }
+.modalHeader p { margin: 5px 0 0; color: #718073; }
+.closeButton { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border: 1px solid #e3ebe3; border-radius: 9px; background: #fff; color: #718073; cursor: pointer; }
+.closeButton:hover { background: #f2f8f2; }
+.form { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }
+.formBody { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 18px 22px; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.fields label { display: grid; gap: 6px; min-width: 0; color: #344638; }
+.fields label > span { color: #344638; }
+.fields input:not([type=file]), .fields textarea { width: 100%; min-width: 0; border: 1px solid #dce8dc; border-radius: 9px; padding: 10px 12px; color: #26372a; background: #fff; }
+.fields textarea { resize: vertical; }
+.fullField { grid-column: 1/-1; }
+.qrSection { display: grid; grid-template-columns: minmax(130px, 160px) minmax(0,1fr); align-items: center; gap: 16px; border: 1px solid #e7eee7; border-radius: 12px; padding: 13px; background: #fafcfa; }
+.qrPreview { display: grid; justify-items: center; gap: 7px; color: #718073; text-align: center; }
+.qrPreview img, .qrPlaceholder { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; border: 1px solid #e3ebe3; border-radius: 8px; padding: 7px; background: #fff; }
+.qrPlaceholder { display: grid; align-content: center; justify-items: center; gap: 8px; color: #718073; }
+.qrFields { display: grid; gap: 8px; min-width: 0; }
+.qrFields input[type=file] { width: 100%; min-width: 0; max-width: 100%; border: 1px solid #dce8dc; border-radius: 9px; padding: 8px; background: #fff; color: #526253; }
+.qrFields input[type=file]::file-selector-button { margin-right: 8px; border: 0; border-radius: 5px; padding: 6px 8px; background: #eaf6eb; color: #087d17; cursor: pointer; }
+.qrFields small { color: #718073; }
+.qrFields .fileError { color: #b42318; }
+.clearButton { width: fit-content; border: 0; padding: 0; color: #087d17; text-decoration: underline; background: transparent; cursor: pointer; }
+.modalFooter { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid #e9efea; padding: 14px 22px; }
+.modalFooter button { min-height: 40px; }
+.saveButton { border-color: #087d17; padding: 0 15px; background: #087d17; color: #fff; }
+.saveButton:hover { background: #005e06; border-color: #005e06; }
+@media (max-width: 560px) {
+  .panel { padding: 16px; }
+  .methodRow { gap: 9px; }
+  .methodIcon { display: none; }
+  .editButton { padding-inline: 9px; }
+  .modal { width: calc(100% - 18px); max-height: 94vh; max-height: 94dvh; border-radius: 14px; }
+  .modalHeader, .modalFooter, .formBody { padding: 14px; }
+  .fields, .qrSection { grid-template-columns: 1fr; }
+  .qrPreview { max-width: 160px; margin-inline: auto; }
+  .modalFooter button { flex: 1 1 auto; }
+}

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, LoaderCircle, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, X } from "lucide-react";
 import { saveCalendarCapacity } from "../pengaturan/actions";
 
 type Row = { work_date: string; total_slots: number; note_internal: string };
@@ -50,10 +50,16 @@ export default function CalendarCapacityForm({ rows, workWeekdays }: { rows: Row
     if (!Number.isNaN(date.getTime())) setMonth(new Date(date.getFullYear(), date.getMonth(), 1));
   }
 
+  function openDate(value: string) {
+    if (!value || value < jakartaToday()) return;
+    chooseDate(value);
+    setMessage("");
+    setSuccess(false);
+    setFormOpen(true);
+  }
+
   function selectDay(day: number) {
-    const key = dateKey(new Date(month.getFullYear(), month.getMonth(), day));
-    if (key < jakartaToday()) return;
-    chooseDate(key);
+    openDate(dateKey(new Date(month.getFullYear(), month.getMonth(), day)));
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -81,10 +87,9 @@ export default function CalendarCapacityForm({ rows, workWeekdays }: { rows: Row
           <h1 className="text-2xl font-bold tracking-tight">Kapasitas kalender umum</h1>
           <p className="mt-1 max-w-3xl text-[13px] leading-5 text-[#68766A]">Atur jumlah slot pemesanan per tanggal. Sabtu dan Minggu ditandai merah jika tidak termasuk hari operasional pada pengaturan layanan.</p>
         </div>
-        <button type="button" onClick={() => { setMessage(""); setSuccess(false); setFormOpen(true); }} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-gradient-to-b from-[#17B522] to-[#005E06] px-4 text-xs font-bold text-white shadow-sm"><CalendarPlus size={15}/> Atur kapasitas</button>
       </header>
 
-      {message && <div role="status" className={`mb-4 rounded-xl border px-4 py-3 text-xs ${success ? "border-[#D5EBD5] bg-[#F2FAF2] text-[#087D17]" : "border-red-200 bg-red-50 text-red-700"}`}>{message}</div>}
+      {!formOpen && message && <div role="status" className={`mb-4 rounded-xl border px-4 py-3 text-xs ${success ? "border-[#D5EBD5] bg-[#F2FAF2] text-[#087D17]" : "border-red-200 bg-red-50 text-red-700"}`}>{message}</div>}
 
       <section className="rounded-2xl border border-[#E5ECE5] bg-white p-4 shadow-[0_4px_14px_rgba(20,55,23,.025)] sm:p-5">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -100,15 +105,14 @@ export default function CalendarCapacityForm({ rows, workWeekdays }: { rows: Row
             const offDay = !workWeekdays.includes(iso);
             const row = rowMap.get(key);
             const past = key < jakartaToday();
-            const selected = key === selectedDate;
-            return <button type="button" key={key} disabled={past} onClick={() => selectDay(day)} className={`flex min-h-[76px] min-w-0 flex-col items-start gap-1.5 rounded-xl border p-2.5 text-left transition sm:min-h-[104px] sm:p-3 ${offDay ? "border-red-200 bg-red-50 text-red-700" : "border-[#E5ECE5] bg-[#FBFDFB] text-[#405242]"} ${selected ? "ring-2 ring-[#087D17] ring-offset-1" : "hover:border-[#9BC99E]"} disabled:cursor-not-allowed disabled:opacity-40`}>
+            const selected = formOpen && key === selectedDate;
+            return <button type="button" key={key} disabled={past} aria-haspopup="dialog" onClick={() => selectDay(day)} className={`flex min-h-[76px] min-w-0 flex-col items-start gap-1.5 rounded-xl border p-2.5 text-left transition sm:min-h-[104px] sm:p-3 ${offDay ? "border-red-200 bg-red-50 text-red-700" : "border-[#E5ECE5] bg-[#FBFDFB] text-[#405242]"} ${selected ? "ring-2 ring-[#087D17] ring-offset-1" : "hover:border-[#9BC99E]"} disabled:cursor-not-allowed disabled:opacity-40`}>
               <strong className="text-xs sm:text-sm">{day}</strong>
               <small className={`max-w-full rounded-md px-1.5 py-1 text-[9px] font-bold sm:text-[10px] ${offDay ? "bg-red-100 text-red-700" : row ? row.total_slots === 0 ? "bg-red-50 text-red-600" : "bg-[#EAF7EA] text-[#087D17]" : "bg-[#F1F5F1] text-[#7B887C]"}`}>{row ? row.total_slots === 0 ? "Ditutup" : `${row.total_slots} slot` : offDay ? "Libur" : "Belum diatur"}</small>
-              {selected && <span className="mt-auto text-[9px] font-bold text-[#087D17]">Dipilih</span>}
             </button>;
           })}
         </div>
-        <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-[#EEF2EE] pt-4 text-[10px]"><span className="flex items-center gap-1.5 text-[#718073]"><i className="h-2.5 w-2.5 rounded-sm bg-[#DDF2DD]"/> Hari operasional</span><span className="flex items-center gap-1.5 text-red-600"><i className="h-2.5 w-2.5 rounded-sm bg-red-200"/> Hari non-operasional</span><span className="text-[#879187]">Belum diatur berarti admin belum menetapkan jumlah slot. Pilih tanggal lalu klik Atur kapasitas.</span></div>
+        <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-[#EEF2EE] pt-4 text-[10px]"><span className="flex items-center gap-1.5 text-[#718073]"><i className="h-2.5 w-2.5 rounded-sm bg-[#DDF2DD]"/> Hari operasional</span><span className="flex items-center gap-1.5 text-red-600"><i className="h-2.5 w-2.5 rounded-sm bg-red-200"/> Hari non-operasional</span><span className="text-[#879187]">Klik tanggal untuk langsung mengatur kapasitas. Belum diatur berarti jumlah slot belum ditetapkan.</span></div>
       </section>
 
       <section className="mt-5 rounded-2xl border border-[#E5ECE5] bg-white p-4 shadow-[0_4px_14px_rgba(20,55,23,.025)] sm:p-5">
@@ -117,7 +121,7 @@ export default function CalendarCapacityForm({ rows, workWeekdays }: { rows: Row
           const date = new Date(`${row.work_date}T12:00:00+07:00`);
           const iso = date.getDay() || 7;
           const offDay = !workWeekdays.includes(iso);
-          return <button type="button" key={row.work_date} onClick={() => chooseDate(row.work_date)} className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-3 text-left ${selectedDate === row.work_date ? "border-[#80C784] bg-[#F5FBF5]" : "border-[#E8EEE8] bg-white hover:bg-[#FAFCFA]"}`}><span><strong className={`block text-xs ${offDay ? "text-red-600" : "text-[#344536]"}`}>{new Intl.DateTimeFormat("id-ID", { dateStyle: "full", timeZone: "Asia/Jakarta" }).format(date)}</strong>{row.note_internal && <small className="mt-1 block text-[10px] text-[#879187]">{row.note_internal}</small>}</span><span className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-extrabold ${row.total_slots === 0 ? "bg-red-50 text-red-600" : "bg-[#EFF8EF] text-[#087D17]"}`}>{row.total_slots === 0 ? "Ditutup" : `${row.total_slots} slot`}</span></button>;
+          return <button type="button" key={row.work_date} aria-haspopup="dialog" onClick={() => openDate(row.work_date)} className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-3 text-left ${formOpen && selectedDate === row.work_date ? "border-[#80C784] bg-[#F5FBF5]" : "border-[#E8EEE8] bg-white hover:bg-[#FAFCFA]"}`}><span><strong className={`block text-xs ${offDay ? "text-red-600" : "text-[#344536]"}`}>{new Intl.DateTimeFormat("id-ID", { dateStyle: "full", timeZone: "Asia/Jakarta" }).format(date)}</strong>{row.note_internal && <small className="mt-1 block text-[10px] text-[#879187]">{row.note_internal}</small>}</span><span className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-extrabold ${row.total_slots === 0 ? "bg-red-50 text-red-600" : "bg-[#EFF8EF] text-[#087D17]"}`}>{row.total_slots === 0 ? "Ditutup" : `${row.total_slots} slot`}</span></button>;
         })}</div> : <div className="py-12 text-center text-xs text-[#879187]">Belum ada kapasitas kalender yang diatur.</div>}
       </section>
 
@@ -128,6 +132,7 @@ export default function CalendarCapacityForm({ rows, workWeekdays }: { rows: Row
             <label className="grid gap-1.5"><span className="text-xs font-semibold text-[#526253]">Tanggal</span><input name="workDate" type="date" required min={jakartaToday()} value={selectedDate} onChange={(event) => chooseDate(event.target.value)} className="h-10 rounded-lg border border-[#DCE5DC] px-3 text-xs text-[#26372A] outline-none focus:border-[#17B522]"/></label>
             <label className="grid gap-1.5"><span className="text-xs font-semibold text-[#526253]">Total slot tersedia</span><input name="totalSlots" type="number" min="0" max="500" step="1" required value={slotValue} onChange={(event) => setSlotValue(event.target.value)} className="h-10 rounded-lg border border-[#DCE5DC] px-3 text-xs text-[#26372A] outline-none focus:border-[#17B522]"/><small className="text-[11px] leading-5 text-[#718073]">Isi 0 untuk menutup tanggal. Hari libur dapat dibuka khusus dengan kapasitas di atas 0.</small></label>
             <label className="grid gap-1.5"><span className="text-xs font-semibold text-[#526253]">Catatan internal</span><input name="noteInternal" maxLength={300} value={noteValue} onChange={(event) => setNoteValue(event.target.value)} className="h-10 rounded-lg border border-[#DCE5DC] px-3 text-xs text-[#26372A] outline-none focus:border-[#17B522]" placeholder="Tidak ditampilkan ke publik"/></label>
+            {message && !success && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{message}</div>}
             <div className="flex flex-wrap justify-end gap-2 border-t border-[#EEF2EE] pt-4"><button type="button" disabled={busy} onClick={() => setFormOpen(false)} className="h-10 rounded-lg border border-[#DCE5DC] px-4 text-xs font-semibold text-[#526253]">Batal</button><button disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-lg bg-gradient-to-b from-[#17B522] to-[#005E06] px-4 text-xs font-extrabold text-white disabled:opacity-60">{busy ? <LoaderCircle size={15} className="animate-spin"/> : <Check size={15}/>} Simpan kapasitas</button></div>
           </form>
         </section>

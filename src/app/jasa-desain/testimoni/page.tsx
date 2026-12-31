@@ -1,22 +1,13 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { ArrowRight, CalendarDays, MessageSquareQuote, Star } from "lucide-react";
+import { ArrowRight, MessageSquareQuote } from "lucide-react";
+import { RatingStar, RatingStars, TestimonialList, type PublicTestimonial } from "../testimonial-review";
 import { createClient } from "@/lib/supabase/server";
 import styles from "./testimonials.module.css";
 
 export const metadata = {
   title: "Testimoni Klien | Kiki Kreator Jasa Desain",
   description: "Pengalaman klien yang telah menyelesaikan proyek bersama Kiki Kreator Jasa Desain.",
-};
-
-type PublicTestimonial = {
-  id: string;
-  customer_name: string;
-  customer_city: string | null;
-  service_name_snapshot: string;
-  rating: number;
-  testimonial: string;
-  submitted_at: string;
 };
 
 export default async function PublicTestimonialsPage() {
@@ -49,7 +40,7 @@ export default async function PublicTestimonialsPage() {
   }));
 
   return (
-    <main className={styles.page}>
+    <div className={styles.page}>
       <section className={styles.hero}>
         <div className={styles.heroCopy}>
           <span className={styles.kicker}>PENGALAMAN KLIEN</span>
@@ -63,16 +54,14 @@ export default async function PublicTestimonialsPage() {
               <span className={styles.ratingCaption}>RATING KESELURUHAN</span>
               <strong className={styles.ratingValue}>{roundedAverage}</strong>
             </div>
-            <span className={styles.ratingIcon}><Star size={24} fill="currentColor" /></span>
+            <span className={styles.ratingIcon}><RatingStar size={24} /></span>
           </div>
-          <div className={styles.stars} aria-label={`Rata-rata ${roundedAverage} dari 5 bintang`}>
-            {Array.from({ length: 5 }, (_, index) => <Star key={index} size={17} fill={index < Math.round(average) ? "currentColor" : "none"} />)}
-          </div>
+          <div className={styles.stars}><RatingStars rating={Number(roundedAverage)} size={18} /></div>
           <p>Berdasarkan {total.toLocaleString("id-ID")} testimoni yang telah dipublikasikan.</p>
           <div className={styles.ratingBars}>
             {distribution.map((item) => (
               <div className={styles.ratingBarRow} key={item.rating}>
-                <span>{item.rating} <Star size={10} fill="currentColor" /></span>
+                <span>{item.rating} <RatingStar size={11} /></span>
                 <div><i style={{ width: `${total ? (item.count / total) * 100 : 0}%` }} /></div>
                 <small>{item.count}</small>
               </div>
@@ -84,9 +73,7 @@ export default async function PublicTestimonialsPage() {
       <section className={styles.listSection}>
         <div className={styles.sectionHeading}>
           <div>
-            <span className={styles.kicker}>CERITA MEREKA</span>
-            <h2>Pengalaman setelah proyek selesai</h2>
-            <p>Setiap ulasan ditampilkan setelah diperiksa oleh admin.</p>
+            <h2>Ulasan klien</h2>
           </div>
           <span className={styles.totalPill}>{total.toLocaleString("id-ID")} ulasan</span>
         </div>
@@ -98,21 +85,7 @@ export default async function PublicTestimonialsPage() {
             <p>Data testimoni sedang tidak dapat diakses. Silakan coba kembali nanti.</p>
           </div>
         ) : testimonials.length ? (
-          <div className={styles.testimonialGrid}>
-            {testimonials.map((item) => (
-              <article className={styles.testimonialCard} key={item.id}>
-                <div className={styles.cardStars} aria-label={`Rating ${item.rating} dari 5`}>
-                  {Array.from({ length: 5 }, (_, index) => <Star key={index} size={15} fill={index < item.rating ? "currentColor" : "none"} />)}
-                </div>
-                <blockquote>“{item.testimonial}”</blockquote>
-                <div className={styles.cardFooter}>
-                  <span className={styles.avatar}>{item.customer_name.trim().charAt(0).toUpperCase() || "K"}</span>
-                  <span><strong>{item.customer_name}</strong><small>{[item.service_name_snapshot, item.customer_city].filter(Boolean).join(" · ")}</small></span>
-                  <time dateTime={item.submitted_at} aria-label={`Tanggal testimoni ${new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(new Date(item.submitted_at))}`}><CalendarDays size={13}/>{new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" }).format(new Date(item.submitted_at))}</time>
-                </div>
-              </article>
-            ))}
-          </div>
+          <TestimonialList items={testimonials} />
         ) : (
           <div className={styles.emptyState}>
             <MessageSquareQuote size={25} />
@@ -121,6 +94,6 @@ export default async function PublicTestimonialsPage() {
           </div>
         )}
       </section>
-    </main>
+    </div>
   );
 }

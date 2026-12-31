@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import OrderRequestForm from "./order-request-form";
 import type { DesignPackage, DesignService } from "../catalog-data";
@@ -16,6 +16,12 @@ type Props = { searchParams: Promise<{ service?: string; package?: string; mode?
 export default async function DesignOrderPage({ searchParams }: Props) {
   await connection();
   const params = await searchParams;
+  // Keep old custom-quotation links valid, while using the dedicated page.
+  if (params.mode === "custom") {
+    redirect(params.service
+      ? `/jasa-desain/desain-custom?service=${encodeURIComponent(params.service)}`
+      : "/jasa-desain/desain-custom");
+  }
   const supabase = await createClient();
   const { data: service } = await supabase
     .from("design_services")
@@ -36,15 +42,14 @@ export default async function DesignOrderPage({ searchParams }: Props) {
     .order("sort_order", { ascending: true });
   packages = (packageRows ?? []) as DesignPackage[];
   if (params.package) selectedPackage = packages.find((item) => item.id === params.package) ?? null;
-  const customMode = params.mode === "custom";
-  if (!customMode && (!selectedPackage || packages.length === 0)) notFound();
+  if (!selectedPackage || packages.length === 0) notFound();
 
   return (
     <OrderRequestForm
       service={service as DesignService}
       packages={packages}
       selectedPackageId={selectedPackage?.id ?? null}
-      initialMode={customMode ? "custom" : "fixed"}
+      initialMode="fixed"
     />
   );
 }

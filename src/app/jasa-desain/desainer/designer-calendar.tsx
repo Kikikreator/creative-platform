@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { DesignerProject } from "./designer-data";
 import styles from "./designer-calendar.module.css";
 
@@ -45,7 +45,6 @@ export default function DesignerCalendar({
   }, [selectedMonth]);
 
   const scheduledProjects = useMemo(() => projects.filter((project) => project.status !== "completed"), [projects]);
-  const activeProjectCount = scheduledProjects.length;
   const monthTitle = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(month);
   const cells = useMemo(() => {
     const first = new Date(month.getFullYear(), month.getMonth(), 1);
@@ -75,15 +74,6 @@ export default function DesignerCalendar({
 
   return (
     <main className={styles.page}>
-      <header className={styles.heading}>
-        <div>
-          <span className={styles.kicker}>WORKSPACE DESAINER</span>
-          <h1>Kalender pekerjaan</h1>
-          <p>Kalender menampilkan nama klien pada tanggal proyek. Buka brief dari rincian tanggal untuk melihat seluruh kebutuhan desain.</p>
-        </div>
-        <span className={styles.total}><CalendarDays size={15} /> {activeProjectCount} proyek aktif</span>
-      </header>
-
       <section className={styles.calendarPanel} aria-label="Kalender kerja desainer">
         <div className={styles.calendarTop}>
           <div>

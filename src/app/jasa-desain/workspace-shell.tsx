@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { getDesignAdminPendingCounts, type DesignAdminPendingCounts } from "./admin/notifications";
 import {
   ArrowUpRight,
@@ -22,16 +22,33 @@ import {
   PanelLeftOpen,
   SearchCheck,
   Settings2,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
 import { createDesignBrowserClient } from "@/lib/jasa-desain/auth-client";
 import { createClient } from "@/lib/supabase/client";
-import RoleSwitcher from "./admin/preview/role-switcher";
+import RoleSwitcher, { ReturnToDesignAdmin } from "./admin/preview/role-switcher";
+import { canSwitchDesignRole } from "./admin/preview/actions";
 import { DESIGN_ADMIN, parseDesignPreviewPath } from "@/lib/jasa-desain/fixed-preview-routes";
 import styles from "./workspace-shell.module.css";
 
 type Props = { children: ReactNode };
+
+// Own vertical wheel input inside the navigation, including at either
+// scroll boundary. A native non-passive listener can cancel page scrolling.
+function bindSidebarWheel(sidebar: HTMLElement) {
+  const handleWheel = (event: WheelEvent) => {
+    if (event.ctrlKey || event.metaKey || event.deltaY === 0 || !event.cancelable) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const scale = event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? sidebar.clientHeight : 1;
+    sidebar.scrollTop += event.deltaY * scale;
+  };
+  sidebar.addEventListener("wheel", handleWheel, { passive: false });
+  return () => sidebar.removeEventListener("wheel", handleWheel);
+}
+
 
 function currentMonthKey() {
   const now = new Date();
@@ -46,6 +63,7 @@ function SidebarNavigation({ onNavigate, monthFilterValue, collapsed = false, ad
   const pathname = usePathname();
   const isHome = pathname === "/jasa-desain";
   const isServices = pathname.startsWith("/jasa-desain/layanan");
+  const isCustom = pathname === "/jasa-desain/desain-custom" || pathname.startsWith("/jasa-desain/desain-custom/");
   const isTestimonials = pathname.startsWith("/jasa-desain/testimoni");
   const preview = parseDesignPreviewPath(pathname);
   const isAdminRoute = pathname.startsWith("/jasa-desain/admin") && !preview;
@@ -104,6 +122,7 @@ function SidebarNavigation({ onNavigate, monthFilterValue, collapsed = false, ad
     <span className={styles.navLabel}>PEMESANAN</span>
     <Link href="/jasa-desain" onClick={onNavigate} className={`${styles.navLink} ${isHome ? styles.navActive : ""}`}><Home size={18} strokeWidth={1.9}/><span>Beranda</span>{isHome && <span className={styles.activeDot}/>}</Link>
     <Link href="/jasa-desain/layanan" onClick={onNavigate} className={`${styles.navLink} ${isServices ? styles.navActive : ""}`}><Grid2X2 size={18} strokeWidth={1.9}/><span>Semua layanan</span>{isServices && <span className={styles.activeDot}/>}</Link>
+    <Link href="/jasa-desain/desain-custom" onClick={onNavigate} aria-current={isCustom ? "page" : undefined} className={`${styles.navLink} ${isCustom ? styles.navActive : ""}`}><Sparkles size={18} strokeWidth={1.9}/><span>Desain custom</span>{isCustom && <span className={styles.activeDot}/>}</Link>
     <Link href="/jasa-desain/kalender" onClick={onNavigate} className={`${styles.navLink} ${pathname.startsWith("/jasa-desain/kalender") ? styles.navActive : ""}`}><CalendarDays size={18} strokeWidth={1.9}/><span>Kalender umum</span></Link>
     <Link href="/jasa-desain/lacak" onClick={onNavigate} className={`${styles.navLink} ${pathname.startsWith("/jasa-desain/lacak") || pathname.startsWith("/jasa-desain/proyek") ? styles.navActive : ""}`}><SearchCheck size={18} strokeWidth={1.9}/><span>Lacak pesanan</span></Link>
     <Link href="/jasa-desain/testimoni" onClick={onNavigate} className={`${styles.navLink} ${isTestimonials ? styles.navActive : ""}`}><MessageSquare size={18} strokeWidth={1.9}/><span>Testimoni</span></Link>
@@ -156,6 +175,8 @@ function SignOutButton({ adminRoute }: { adminRoute: boolean }) {
 }
 
 export default function JasaDesainWorkspaceShell({ children }: Props) {
+  const sidebarRef = useRef<HTMLElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileMonthOpen, setMobileMonthOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -163,9 +184,38 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
   const [adminCounts, setAdminCounts] = useState<DesignAdminPendingCounts>({ requests: 0, revisions: 0, designs: 0, payments: 0, testimonials: 0 });
   const pathname = usePathname();
   const router = useRouter();
+  const isCustom = pathname === "/jasa-desain/desain-custom" || pathname.startsWith("/jasa-desain/desain-custom/");
   const isTestimonials = pathname.startsWith("/jasa-desain/testimoni");
   const preview = parseDesignPreviewPath(pathname);
   const isAdminRoute = pathname.startsWith("/jasa-desain/admin") && !preview;
+  const realDesignerRoute = /^\/jasa-desain\/desainer(?:\/|$)/.test(pathname);
+  const [ownerCanSwitch, setOwnerCanSwitch] = useState(false);
+
+  useEffect(() => {
+    const sidebar = sidebarRef.current;
+    const drawer = drawerRef.current;
+    const detachSidebar = sidebar ? bindSidebarWheel(sidebar) : null;
+    const detachDrawer = drawer ? bindSidebarWheel(drawer) : null;
+    return () => {
+      detachSidebar?.();
+      detachDrawer?.();
+    };
+  }, [pathname, mobileOpen]);
+
+
+  useEffect(() => {
+    let live = true;
+    setOwnerCanSwitch(false);
+    if (realDesignerRoute) {
+      void canSwitchDesignRole().then(allowed => {
+        if (live) setOwnerCanSwitch(allowed);
+      }).catch(() => {});
+    }
+    return () => { live = false; };
+  }, [realDesignerRoute]);
+
+  const switchedDesigner = realDesignerRoute && ownerCanSwitch;
+  const showRoleSwitcher = isAdminRoute || switchedDesigner;
 
   useEffect(() => {
     setSidebarCollapsed(window.localStorage.getItem("kiki-jasa-design-sidebar-collapsed") === "1");
@@ -255,6 +305,7 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
     if (isDesignerRoute) return "Workspace desainer";
     if (pathname === "/jasa-desain/layanan") return "Semua layanan";
     if (pathname.startsWith("/jasa-desain/layanan/")) return "Detail layanan";
+    if (isCustom) return "Desain custom";
     if (pathname.startsWith("/jasa-desain/pesan")) return "Pemesanan";
     if (pathname.startsWith("/jasa-desain/kalender")) return "Kalender umum";
     if (pathname.startsWith("/jasa-desain/lacak")) return "Lacak pesanan";
@@ -269,7 +320,7 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
       <Suspense fallback={null}>
         <MonthFilterSync pathname={pathname} onMonthChange={setMonthFilterValue} />
       </Suspense>
-      <aside className={styles.sidebar}>
+      <aside ref={sidebarRef} className={styles.sidebar} tabIndex={0} aria-label="Navigasi Jasa Desain">
         <Link href={isPrivateRoute ? (isAdminRoute ? DESIGN_ADMIN : designerBase) : "/jasa-desain/login"} className={styles.brand}>
           <Image src="/logo_brand.png" alt="Kiki Kreator" width={42} height={42} priority />
           <span><strong>Kiki Kreator</strong><small>{isAdminRoute ? "Admin Jasa Desain" : isDesignerRoute ? "Tim Desain" : "Jasa Desain"}</small></span>
@@ -292,8 +343,8 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
           </div>
           <div className={styles.topbarRight}>
             {supportsMonthFilter && <label className={styles.monthFilter}><span>Periode</span><select value={monthFilterValue} onChange={(event) => changeMonth(event.target.value)}><option value="all">Semua periode</option>{monthOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>}
-            {isAdminRoute || preview ? <RoleSwitcher active={preview ? "desainer" : "admin"}/> : <span className={styles.workspacePill}><span/>{isDesignerRoute ? "Tim Desain" : "Jasa Desain"}</span>}
-            {preview ? <Link href={DESIGN_ADMIN} className={styles.signOutButton}>Kembali ke admin</Link> : isPrivateRoute && <SignOutButton adminRoute={isAdminRoute}/>}
+            {showRoleSwitcher ? <RoleSwitcher active={switchedDesigner ? "desainer" : "admin"}/> : <span className={styles.workspacePill}><span/>{isDesignerRoute ? "Tim Desain" : "Jasa Desain"}</span>}
+            {switchedDesigner ? <ReturnToDesignAdmin className={styles.signOutButton}/> : isPrivateRoute && <SignOutButton adminRoute={isAdminRoute}/>}
           </div>
         </header>
 
@@ -303,7 +354,7 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
             <span><strong>Kiki Kreator</strong><small>{isAdminRoute ? "Admin Jasa Desain" : isDesignerRoute ? "Tim Desain" : "Jasa Desain"}</small></span>
           </Link>
           <div className={styles.mobileHeaderActions}>
-            {(isAdminRoute || preview) && <RoleSwitcher active={preview ? "desainer" : "admin"} compact/>}
+            {showRoleSwitcher && <RoleSwitcher active={switchedDesigner ? "desainer" : "admin"} compact/>}
             {supportsMonthFilter && <div className={styles.mobileMonthControl}>
               <button
                 type="button"
@@ -333,7 +384,7 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
 
       {mobileOpen && (
         <div className={styles.mobileOverlay} role="presentation" onClick={() => setMobileOpen(false)}>
-          <aside className={styles.mobileDrawer} role="dialog" aria-modal="true" aria-label="Menu Jasa Desain" onClick={(event) => event.stopPropagation()}>
+          <aside ref={drawerRef} className={styles.mobileDrawer} role="dialog" aria-modal="true" aria-label="Menu Jasa Desain" onClick={(event) => event.stopPropagation()}>
             <div className={styles.drawerTop}>
               <Link href={isPrivateRoute ? (isAdminRoute ? DESIGN_ADMIN : designerBase) : "/jasa-desain/login"} className={styles.brand} onClick={() => setMobileOpen(false)}>
                 <Image src="/logo_brand.png" alt="Kiki Kreator" width={39} height={39}/>
@@ -347,7 +398,7 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
                 {isPrivateRoute ? "Lihat halaman publik" : "Kembali ke Kiki Kreator"}
                 <ArrowUpRight size={14}/>
               </Link>
-              {preview ? <Link href={DESIGN_ADMIN} className={styles.signOutButton}>Kembali ke admin</Link> : isPrivateRoute && <SignOutButton adminRoute={isAdminRoute}/>}
+              {switchedDesigner ? <ReturnToDesignAdmin className={styles.signOutButton}/> : isPrivateRoute && <SignOutButton adminRoute={isAdminRoute}/>}
             </div>
           </aside>
         </div>
@@ -356,6 +407,7 @@ export default function JasaDesainWorkspaceShell({ children }: Props) {
       {!isPrivateRoute && <nav className={styles.mobileBottomNav} aria-label="Navigasi bawah">
         <Link href="/jasa-desain" className={pathname === "/jasa-desain" ? styles.mobileNavActive : ""}><Home size={19}/><span>Beranda</span></Link>
         <Link href="/jasa-desain/layanan" className={pathname.startsWith("/jasa-desain/layanan") ? styles.mobileNavActive : ""}><Grid2X2 size={19}/><span>Layanan</span></Link>
+        <Link href="/jasa-desain/desain-custom" aria-current={isCustom ? "page" : undefined} className={isCustom ? styles.mobileNavActive : ""}><Sparkles size={19}/><span>Custom</span></Link>
         <Link href="/jasa-desain/kalender" className={pathname.startsWith("/jasa-desain/kalender") ? styles.mobileNavActive : ""}><CalendarDays size={19}/><span>Jadwal</span></Link>
         <Link href="/jasa-desain/lacak" className={pathname.startsWith("/jasa-desain/lacak") || pathname.startsWith("/jasa-desain/proyek") ? styles.mobileNavActive : ""}><SearchCheck size={19}/><span>Lacak</span></Link>
         <Link href="/jasa-desain/testimoni" className={isTestimonials ? styles.mobileNavActive : ""}><MessageSquare size={18}/><span>Testimoni</span></Link>

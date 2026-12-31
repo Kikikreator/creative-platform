@@ -73,3 +73,42 @@
 .dialogContent .invoiceItem{padding:15px 0}
 .historyInvoiceTitle{color:#1f3524!important;font-size:12px!important;font-weight:900!important;letter-spacing:.005em}
 @media(max-width:560px){.historyCardFooter{padding:10px 13px}.modalBackdrop{padding:10px}.historyDialog{max-height:90vh;border-radius:13px}.dialogHeader{padding:16px 15px 13px}.dialogContent{padding:14px 15px 16px}.dialogHeader h2{font-size:16px}}
+
+/* Same table layout, typography, tabs and badges as the Proyek workspace. */
+.manager { min-width: 0; display: block; }
+.paymentTabs { overflow-x: auto; }
+.paymentTabs button { flex: 0 0 auto; white-space: nowrap; }
+.tableScroll { min-width: 0; max-width: 100%; overscroll-behavior-inline: contain; scrollbar-width: thin; scrollbar-color: #c2d5c3 #f2f5f2; }
+.tableScroll:focus-visible { outline: 2px solid #80bb83; outline-offset: -2px; }
+.paymentTable td { overflow-wrap: anywhere; }
+.paymentTable td:last-child { white-space: nowrap; }
+.paymentTable .moneyCell { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.settled { color: #087d17 !important; }
+.feedbackBanner { margin: 0 0 16px; border: 1px solid #d5ebd5; border-radius: 10px; padding: 12px 15px; background: #f2faf2; color: #087d17; }
+.errorMessage { margin: 0; border: 1px solid #f3d4d1; border-radius: 9px; padding: 10px 12px; background: #fff3f2; color: #b42318; }
+/* All tabs use the same detail dialog; only the relevant invoice actions appear. */
+.paymentDialog { position: fixed; inset: 0; width: min(820px, calc(100% - 34px)); max-width: none; max-height: 92vh; max-height: 92dvh; margin: auto; overflow: hidden; border: 1px solid #e3ebe3; border-radius: 18px; padding: 0; background: #fff; color: #26372a; box-shadow: 0 28px 90px rgba(10,30,12,.24); }
+.paymentDialog[open] { display: flex; flex-direction: column; }
+.paymentDialog::backdrop { background: rgba(15,30,18,.46); backdrop-filter: blur(5px); }
+.paymentDialog .dialogHeader { flex: 0 0 auto; }
+.paymentDialog .dialogContent { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+.dialogTotals { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 19px; }
+.dialogTotals > div { display: grid; min-width: 0; gap: 5px; border: 1px solid #e4ece4; border-radius: 10px; padding: 12px; background: #f8fbf8; }
+.dialogTotals small { color: #718073; }
+.dialogTotals strong { color: #344638; font-size: 14px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.paymentDialog .invoiceItem { gap: 10px; padding: 17px 0; }
+.paymentDialog .invoiceTop > div:first-child strong { font-size: 13px; }
+.paymentDialog .invoiceAmountBlock > b { font-size: 14px; }
+.paymentDialog .invoiceAmountBlock span { text-align: center; }
+.dialogFooter { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; border-top: 1px solid #e9efea; padding: 12px 22px; background: #fff; }
+.dialogFooter button { min-height: 36px; }
+.dialogClose:disabled, .dialogFooter button:disabled { opacity: .5; cursor: wait; }
+@media(max-width: 560px) {
+  .paymentDialog { width: calc(100% - 18px); max-height: 94vh; max-height: 94dvh; border-radius: 14px; }
+  .dialogTotals { gap: 6px; }
+  .dialogTotals > div { padding: 9px; }
+  .dialogTotals strong { font-size: 12px; }
+  .dialogFooter { padding: 12px 15px; }
+  .paymentDialog .invoiceTop { flex-wrap: wrap; }
+  .paymentDialog .invoiceAmountBlock { justify-items: start; }
+}

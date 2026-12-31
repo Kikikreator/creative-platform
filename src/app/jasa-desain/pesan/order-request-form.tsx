@@ -117,7 +117,8 @@ function formatFileSize(size: number) {
 }
 
 export default function OrderRequestForm({ service, packages, selectedPackageId, initialMode }: Props) {
-  const [pricingMode, setPricingMode] = useState<"fixed" | "custom">(initialMode);
+  const pricingMode = initialMode;
+  const isCustom = pricingMode === "custom";
   const [packageId, setPackageId] = useState(selectedPackageId ?? packages[0]?.id ?? "");
   const [customerName, setCustomerName] = useState("");
   const [customerCity, setCustomerCity] = useState("");
@@ -140,10 +141,16 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
     () => packages.find((item) => item.id === packageId) ?? null,
     [packages, packageId],
   );
-  const fields = briefFields[service.slug] ?? [
+  const categoryFields: Field[] = briefFields[service.slug] ?? [
     { key: "purpose", label: "Tujuan desain", placeholder: "Jelaskan kebutuhan desainmu.", required: true, type: "textarea" as const },
     { key: "content", label: "Materi desain", placeholder: "Teks, informasi, dan elemen yang harus dicantumkan.", type: "textarea" as const },
   ];
+  const fields: Field[] = isCustom
+    ? [
+        { key: "kebutuhan_custom", label: "Rincian kebutuhan di luar paket", placeholder: "Contoh: jumlah desain, ukuran atau variasi khusus, format file akhir, dan hasil yang diharapkan.", type: "textarea", required: true },
+        ...categoryFields,
+      ]
+    : categoryFields;
 
   function addReferenceFiles(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.currentTarget.files ?? []);
@@ -177,6 +184,10 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
     event.preventDefault();
     if (!consent) {
       setError("Konfirmasi penggunaan data dan materi desain terlebih dahulu.");
+      return;
+    }
+    if (isCustom && !brief.kebutuhan_custom?.trim()) {
+      setError("Jelaskan rincian kebutuhan desain custom terlebih dahulu.");
       return;
     }
     if (pricingMode === "fixed" && !packageId) {
@@ -248,7 +259,7 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Pesanan belum dapat dikirim.");
 
-      const packageName = pricingMode === "custom" ? "Custom quotation" : selectedPackage?.name ?? "Paket pilihan";
+      const packageName = pricingMode === "custom" ? "Penawaran khusus (desain custom)" : selectedPackage?.name ?? "Paket pilihan";
       const message = [
         "Halo Admin Kiki Kreator, saya ingin mengonfirmasi permintaan jasa desain yang baru saya kirim melalui website.",
         "",
@@ -297,7 +308,7 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
             <a href={success.whatsappUrl} target="_blank" rel="noopener noreferrer" className={styles.whatsappButton}>
               <MessageCircle size={17} /> Konfirmasi pesanan ke Admin
             </a>
-            <Link href="/jasa-desain/layanan" className={styles.secondaryButton}>Kembali ke katalog <ArrowRight size={15} /></Link>
+            <Link href={isCustom ? "/jasa-desain/desain-custom" : "/jasa-desain/layanan"} className={styles.secondaryButton}>{isCustom ? "Kembali ke desain custom" : "Kembali ke katalog"} <ArrowRight size={15} /></Link>
           </div>
         </div>
       </div>
@@ -306,22 +317,18 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
 
   return (
     <div className={styles.page}>
-      <Link href={`/jasa-desain/layanan/${service.slug}`} className={styles.back}><ArrowLeft size={15} /> Kembali ke detail layanan</Link>
+      <Link href={isCustom ? "/jasa-desain/desain-custom" : `/jasa-desain/layanan/${service.slug}`} className={styles.back}><ArrowLeft size={15} /> {isCustom ? "Pilih kategori lain" : "Kembali ke detail layanan"}</Link>
       <div className={styles.heading}>
         <div>
-          <span className={styles.kicker}>FORM PEMESANAN</span>
-          <h1>{service.name}</h1>
+          <span className={styles.kicker}>{isCustom ? "PENAWARAN KHUSUS" : "FORM PEMESANAN"}</span>
+          <h1>{isCustom ? `Desain custom · ${service.name}` : service.name}</h1>
         </div>
       </div>
 
       <form onSubmit={submit} className={styles.formLayout}>
         <div className={styles.formMain}>
           <section className={styles.formCard}>
-            <div className={styles.sectionTitle}><span>01</span><div><h2>Pilih paket layanan</h2></div></div>
-            <div className={styles.modeSwitch}>
-              <button type="button" className={pricingMode === "fixed" ? styles.modeActive : ""} onClick={() => setPricingMode("fixed")} disabled={!packages.length}>Paket harga</button>
-              <button type="button" className={pricingMode === "custom" ? styles.modeActive : ""} onClick={() => setPricingMode("custom")}>Custom quotation</button>
-            </div>
+            <div className={styles.sectionTitle}><span>01</span><div><h2>{isCustom ? "Penawaran khusus" : "Pilih paket layanan"}</h2></div></div>
             {pricingMode === "fixed" ? (
               packages.length ? (
                 <div className={styles.packageOptions}>
@@ -334,7 +341,7 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
                   ))}
                 </div>
               ) : (
-                <div className={styles.customNotice}><Info size={16} /><span>Belum ada paket harga aktif. Pilih Custom quotation untuk mengirim kebutuhan dan meminta penawaran dari admin.</span></div>
+                <div className={styles.customNotice}><Info size={16} /><span>Belum ada paket harga aktif. Silakan gunakan menu Desain custom untuk mengajukan penawaran.</span></div>
               )
             ) : (
               <div className={styles.customNotice}><Info size={16} /><span>Admin akan memeriksa ruang lingkup desain dan mengirimkan penawaran harga sebelum invoice awal diterbitkan.</span></div>
@@ -438,7 +445,7 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
           </label>
           {error && <div className={styles.error} role="alert">{error}</div>}
           <button className={styles.submitButton} type="submit" disabled={submitting || (pricingMode === "fixed" && !packageId) || !consent}>
-            {submitting ? <><LoaderCircle size={17} className={styles.spin} /> Mengirim permintaan...</> : <>Kirim permintaan desain <ArrowRight size={17} /></>}
+            {submitting ? <><LoaderCircle size={17} className={styles.spin} /> Mengirim permintaan...</> : <>{isCustom ? "Kirim permintaan penawaran" : "Kirim permintaan desain"} <ArrowRight size={17} /></>}
           </button>
         </div>
 
@@ -447,7 +454,7 @@ export default function OrderRequestForm({ service, packages, selectedPackageId,
             <span className={styles.kicker}>RINGKASAN PESANAN</span>
             <h3>{service.name}</h3>
             <div className={styles.summaryLine}><span>Jenis harga</span><strong>{pricingMode === "custom" ? "Penawaran khusus" : "Paket harga"}</strong></div>
-            <div className={styles.summaryLine}><span>Paket</span><strong>{pricingMode === "custom" ? "Custom quotation" : selectedPackage?.name ?? "Pilih paket"}</strong></div>
+            <div className={styles.summaryLine}><span>Paket</span><strong>{pricingMode === "custom" ? "Desain custom" : selectedPackage?.name ?? "Pilih paket"}</strong></div>
             <div className={styles.summaryLine}><span>Harga awal</span><strong>{pricingMode === "custom" ? "Menunggu penawaran" : selectedPackage ? formatIDR(selectedPackage.price) : "-"}</strong></div>
             <div className={styles.summaryLine}><span>Estimasi</span><strong>{pricingMode === "custom" ? "Dikonfirmasi admin" : selectedPackage ? `${selectedPackage.estimated_days} hari kerja` : "-"}</strong></div>
             <div className={styles.summaryLine}><span>Revisi gratis</span><strong>{pricingMode === "custom" ? "Sesuai penawaran" : selectedPackage ? `${selectedPackage.free_revision_count} kali` : "-"}</strong></div>

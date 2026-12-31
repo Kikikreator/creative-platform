@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, FolderLock, Info, LoaderCircle, ShieldCheck } from "lucide-react";
+import { ArrowRight, FolderLock, LoaderCircle, ShieldCheck } from "lucide-react";
 import styles from "./project-track-form.module.css";
 
 export default function ProjectTrackForm({ expired }: { expired: boolean }) {
@@ -33,7 +32,6 @@ export default function ProjectTrackForm({ expired }: { expired: boolean }) {
 
   return (
     <div className={styles.wrap}>
-      <Link href="/jasa-desain/layanan" className={styles.back}><ArrowLeft size={15} /> Kembali ke katalog</Link>
       <div className={styles.card}>
         <span className={styles.icon}><FolderLock size={27} /></span>
         <span className={styles.kicker}>PORTAL PROYEK KONSUMEN</span>

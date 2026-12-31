@@ -112,10 +112,10 @@ export default async function DesignServiceDetailPage({ params }: Props) {
           <div className={styles.grid}>
             {packages.map((item) => (
               <article className={`${styles.card} ${item.is_featured ? styles.featured : ""}`} key={item.id}>
-                {item.is_featured && (
-                  <span className={styles.recommended}>Rekomendasi</span>
-                )}
-                <h3>{item.name}</h3>
+                <div className={styles.packageTitleRow}>
+                  <h3>{item.name}</h3>
+                  {item.is_featured && <span data-jd-type-exception className={styles.recommended}>Rekomendasi</span>}
+                </div>
                 {item.description && <p className={styles.description}>{item.description}</p>}
                 <div className={styles.price}>{formatIDR(item.price)}</div>
                 <div className={styles.facts}>
@@ -156,12 +156,12 @@ export default async function DesignServiceDetailPage({ params }: Props) {
             </div>
           </div>
         )}
-        <div className={styles.customQuote}>
-          <strong>Butuh desain di luar paket?</strong>
-          <Link href={`/jasa-desain/pesan?service=${service.slug}&mode=custom`}>
+        {packages.length === 0 && <div className={styles.customQuote}>
+          <strong>Ajukan kebutuhan desainmu</strong>
+          <Link href={`/jasa-desain/desain-custom?service=${encodeURIComponent(service.slug)}`}>
             Minta penawaran <ArrowUpRight size={15} />
           </Link>
-        </div>
+        </div>}
       </section>
 
     </div>

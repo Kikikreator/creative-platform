@@ -33,8 +33,8 @@ type CalendarTab = "calendar" | "queue";
 
 const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const weekdays = [
-  { label: "Min", iso: 7 }, { label: "Sen", iso: 1 }, { label: "Sel", iso: 2 },
-  { label: "Rab", iso: 3 }, { label: "Kam", iso: 4 }, { label: "Jum", iso: 5 }, { label: "Sab", iso: 6 },
+  { label: "Sen", iso: 1 }, { label: "Sel", iso: 2 }, { label: "Rab", iso: 3 },
+  { label: "Kam", iso: 4 }, { label: "Jum", iso: 5 }, { label: "Sab", iso: 6 }, { label: "Min", iso: 7 },
 ];
 
 function localDateKey(date: Date) {
@@ -136,7 +136,7 @@ export default function PublicDesignCalendar() {
     () => [...projects].sort((a, b) => a.start_date.localeCompare(b.start_date) || a.customer_name.localeCompare(b.customer_name, "id")),
     [projects],
   );
-  const firstDay = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
+  const firstDay = (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
   const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const cells: (number | null)[] = [...Array(firstDay).fill(null), ...Array.from({ length: daysInMonth }, (_, index) => index + 1)];
   while (cells.length % 7) cells.push(null);

@@ -3,16 +3,7 @@
 import { useState, useTransition } from "react";
 import { CalendarDays, CheckCircle2, LoaderCircle, Percent, Wallet } from "lucide-react";
 import { saveDesignServiceSettings } from "./actions";
-
-type PaymentMethod = {
-  id: string;
-  name: string;
-  bank_name: string | null;
-  account_name: string | null;
-  account_number: string | null;
-  qr_image_path: string | null;
-  instructions: string | null;
-};
+import PaymentMethodManager, { type PaymentMethod } from "./payment-method-manager";
 
 const days = [
   { value: 1, label: "Senin" },
@@ -56,7 +47,8 @@ export default function DesignSettingsForm({
   }
 
   return (
-    <form action={submit} className="mt-6 space-y-6">
+    <div className="mt-6 space-y-6">
+      <form id="design-service-settings" action={submit} className="space-y-6">
       <section className="rounded-xl border border-[#E5ECE5] bg-white p-5 md:p-6">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EFF8EF] text-[#087D17]"><Percent size={18}/></span>
@@ -103,25 +95,16 @@ export default function DesignSettingsForm({
         </label>
       </section>
 
-      <section className="rounded-xl border border-[#E5ECE5] bg-white p-5 md:p-6">
-        <h2 className="text-[15px] font-semibold text-[#243326]">Metode pembayaran konsumen</h2>
-        <p className="mt-1 text-[12px] text-[#68766A]">Metode pembayaran khusus Jasa Desain. Rekening dan QRIS ini disimpan terpisah sehingga tidak mengubah pengaturan pembayaran Kelas Desain.</p>
-        {paymentMethods.length ? <div className="mt-4 divide-y divide-[#E8EEE8] border-y border-[#E8EEE8]">
-          {paymentMethods.map((method) => <div key={method.id} className="py-3">
-            <strong className="text-[13px] text-[#2F4032]">{method.name}</strong>
-            {method.bank_name && <p className="mt-1 text-[12px] text-[#526253]">{method.bank_name}{method.account_name ? ` · ${method.account_name}` : ""}{method.account_number ? ` · ${method.account_number}` : ""}</p>}
-            {method.qr_image_path && <p className="mt-1 break-all text-[11px] text-[#718073]">QR pembayaran tersedia.</p>}
-            {method.instructions && <p className="mt-1 whitespace-pre-line text-[11px] text-[#718073]">{method.instructions}</p>}
-          </div>)}
-        </div> : <p className="mt-4 rounded-lg bg-[#F7F9F7] p-3 text-[12px] text-[#718073]">Metode pembayaran Jasa Desain belum tersedia. Jalankan migration konfigurasi pembayaran yang disertakan bersama patch ini.</p>}
-      </section>
+      </form>
+
+      <PaymentMethodManager methods={paymentMethods}/>
 
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#087D17] px-5 text-[13px] font-semibold text-white transition hover:bg-[#056311] disabled:opacity-60">
+        <button type="submit" form="design-service-settings" disabled={busy} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#087D17] px-5 text-[13px] font-semibold text-white transition hover:bg-[#056311] disabled:opacity-60">
           {busy ? <LoaderCircle size={15} className="animate-spin"/> : <CheckCircle2 size={15}/>} Simpan pengaturan
         </button>
         {message && <span role="status" className={`text-[12px] ${success ? "text-[#087D17]" : "text-red-600"}`}>{message}</span>}
       </div>
-    </form>
+    </div>
   );
 }

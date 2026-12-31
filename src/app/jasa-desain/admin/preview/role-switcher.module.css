@@ -15,3 +15,10 @@
 .optionText strong{font-size:11px;font-weight:600}.optionText small{font-size:10px;color:#718073}
 .check{flex:none;color:#087d17}.arrow{flex:none;color:#8b998c}
 @media(max-width:700px){.menu{position:fixed;top:65px;right:12px;width:min(272px,calc(100vw - 24px))}}
+
+.option{width:100%;text-align:left;font:inherit;background:transparent;cursor:pointer}
+.option:disabled{cursor:default}.option:disabled:not(.selected){opacity:.55}
+.trigger:disabled{cursor:wait}
+.error,.returnError{font-size:11px;line-height:1.5;color:#a22121;background:#fff1f1;border-radius:7px;padding:8px;margin:3px 0 0}
+.returnWrap{position:relative;display:inline-flex;flex:none}
+.returnError{position:absolute;top:100%;right:0;min-width:180px;max-width:240px;z-index:151;box-shadow:0 6px 18px #0002}

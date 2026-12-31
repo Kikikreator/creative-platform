@@ -11,10 +11,8 @@ import {
   Package,
   Palette,
   PanelsTopLeft,
-  Search,
   Shapes,
   Sparkles,
-  X,
 } from "lucide-react";
 import {
   formatIDR,
@@ -41,7 +39,6 @@ const iconMap = {
 } as const;
 
 export default function ServiceCatalog({ services, packages, databaseReady }: Props) {
-  const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState("Semua");
 
   const filters = useMemo(
@@ -49,17 +46,10 @@ export default function ServiceCatalog({ services, packages, databaseReady }: Pr
     [services],
   );
 
-  const visibleServices = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase("id-ID");
-    return services.filter((service) => {
-      const matchesFilter = activeFilter === "Semua" || service.name === activeFilter;
-      const matchesSearch =
-        !query ||
-        service.name.toLocaleLowerCase("id-ID").includes(query) ||
-        service.short_description.toLocaleLowerCase("id-ID").includes(query);
-      return matchesFilter && matchesSearch;
-    });
-  }, [services, search, activeFilter]);
+  const visibleServices = useMemo(
+    () => services.filter((service) => activeFilter === "Semua" || service.name === activeFilter),
+    [services, activeFilter],
+  );
 
   const packageStats = useMemo(() => {
     const result = new Map<string, { count: number; lowestPrice: number | null }>();
@@ -90,25 +80,6 @@ export default function ServiceCatalog({ services, packages, databaseReady }: Pr
         </div>
       </section>
 
-      <section className={styles.toolbar} aria-label="Pencarian layanan">
-        <label className={styles.searchBox}>
-          <Search size={18} />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cari layanan desain..."
-            aria-label="Cari layanan desain"
-          />
-          {search && (
-            <button type="button" onClick={() => setSearch("")} aria-label="Hapus pencarian">
-              <X size={16} />
-            </button>
-          )}
-        </label>
-        <span className={styles.resultCount}>{visibleServices.length} layanan</span>
-      </section>
-
       <div className={styles.filters} aria-label="Filter kategori layanan">
         {filters.map((filter) => (
           <button
@@ -116,6 +87,7 @@ export default function ServiceCatalog({ services, packages, databaseReady }: Pr
             key={filter}
             onClick={() => setActiveFilter(filter)}
             className={activeFilter === filter ? styles.filterActive : ""}
+            aria-pressed={activeFilter === filter}
           >
             {filter}
           </button>
@@ -167,11 +139,11 @@ export default function ServiceCatalog({ services, packages, databaseReady }: Pr
           </div>
         ) : (
           <div className={styles.empty}>
-            <span><Search size={22} /></span>
+            <span><Shapes size={22} /></span>
             <strong>Layanan tidak ditemukan</strong>
-            <p>Coba gunakan kata kunci atau kategori lain.</p>
-            <button type="button" onClick={() => { setSearch(""); setActiveFilter("Semua"); }}>
-              Reset pencarian
+            <p>Coba pilih kategori lain.</p>
+            <button type="button" onClick={() => setActiveFilter("Semua")}>
+              Lihat semua kategori
             </button>
           </div>
         )}

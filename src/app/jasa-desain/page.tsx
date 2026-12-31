@@ -2,191 +2,192 @@ import Link from "next/link";
 import { connection } from "next/server";
 import {
   ArrowRight,
-  BriefcaseBusiness,
+  ArrowUpRight,
+  BookImage,
   CalendarDays,
-  Layers3,
+  ClipboardList,
+  Image as ImageIcon,
+  Mail,
+  Megaphone,
+  Package,
   Palette,
+  PanelsTopLeft,
+  SearchCheck,
+  Shapes,
+  Sparkles,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { getPublicScheduledProjects } from "@/lib/jasa-desain/public-schedule";
-import type { PublicDashboardSummary, PublicDesignActivity } from "./dashboard-data";
-import { formatPublicDate } from "./dashboard-data";
-import styles from "./dashboard.module.css";
+import { formatIDR, type DesignPackage, type DesignService } from "./catalog-data";
+import { formatPublicDate, type PublicDashboardSummary } from "./dashboard-data";
+import { RatingStars, TestimonialList, type PublicTestimonial } from "./testimonial-review";
+import styles from "./public-home.module.css";
 
 export const metadata = {
   title: "Beranda Jasa Desain | Kiki Kreator",
-  description: "Ringkasan layanan, aktivitas desain, dan ketersediaan jadwal Kiki Kreator.",
+  description: "Pilih layanan desain, bandingkan harga paket, dan cek jadwal pemesanan Kiki Kreator.",
 };
 
-async function getPublicDashboardData() {
+const iconMap = {
+  panels: PanelsTopLeft,
+  image: ImageIcon,
+  megaphone: Megaphone,
+  palette: Palette,
+  book: BookImage,
+  package: Package,
+  mail: Mail,
+  boxes: Shapes,
+} as const;
+
+type HomePackage = Pick<DesignPackage, "service_id" | "price">;
+
+async function getHomeData() {
   try {
     const supabase = await createClient();
-    const [summaryResult, publicProjectsResult, testimonialsResult] = await Promise.all([
+    const [summaryResult, servicesResult, packagesResult, testimonialsResult] = await Promise.all([
       supabase.rpc("get_design_public_summary"),
-      getPublicScheduledProjects({ limit: 6 }),
-      supabase.from("design_testimonials").select("id,customer_name,customer_city,service_name_snapshot,rating,testimonial,submitted_at").eq("status", "published").order("submitted_at", { ascending: false }).limit(1000),
+      supabase.from("design_services")
+        .select("id, name, slug, short_description, description, icon_key, sort_order, is_active")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true }),
+      supabase.from("design_packages")
+        .select("service_id, price")
+        .eq("is_active", true),
+      supabase.from("design_testimonials")
+        .select("id,customer_name,customer_city,service_name_snapshot,rating,testimonial,submitted_at")
+        .eq("status", "published")
+        .order("submitted_at", { ascending: false })
+        .limit(1000),
     ]);
 
-    const baseSummary = !summaryResult.error
-      ? ((summaryResult.data?.[0] ?? null) as PublicDashboardSummary | null)
-      : null;
-    const summary = baseSummary
-      ? { ...baseSummary, active_public_project_count: publicProjectsResult.count }
-      : null;
-    const activity = publicProjectsResult.projects as PublicDesignActivity[];
-
     return {
-      summary,
-      activity,
-      testimonials: testimonialsResult.data ?? [],
-      databaseReady: !summaryResult.error && !publicProjectsResult.error,
+      summary: summaryResult.error ? null : ((summaryResult.data?.[0] ?? null) as PublicDashboardSummary | null),
+      services: servicesResult.error ? [] : (servicesResult.data ?? []) as DesignService[],
+      packages: packagesResult.error ? [] : (packagesResult.data ?? []) as HomePackage[],
+      testimonials: testimonialsResult.error ? [] : (testimonialsResult.data ?? []) as PublicTestimonial[],
+      catalogError: Boolean(servicesResult.error),
+      pricesReady: !packagesResult.error,
     };
   } catch {
-    return { summary: null, activity: [], testimonials: [], databaseReady: false };
+    return { summary: null, services: [], packages: [], testimonials: [], catalogError: true, pricesReady: false };
   }
 }
 
-function statusClass(status: string) {
-  if (status === "Selesai") return styles.statusDone;
-  if (status === "Terjadwal") return styles.statusScheduled;
-  if (status === "Revisi" || status === "Menunggu pemeriksaan" || status === "Ditunda") return styles.statusReview;
-  return styles.statusProgress;
-}
-
-function clientToneClass(name: string) {
-  const hash = Array.from(name.toLocaleLowerCase("id-ID")).reduce(
-    (total, character) => (total * 31 + character.charCodeAt(0)) >>> 0,
-    7,
-  );
-  const tones = [styles.clientTone0, styles.clientTone1, styles.clientTone2, styles.clientTone3, styles.clientTone4, styles.clientTone5];
-  return tones[hash % tones.length];
-}
+const steps = [
+  { icon: Palette, title: "Pilih layanan & paket", description: "Bandingkan harga, hasil desain, dan estimasi pengerjaan." },
+  { icon: ClipboardList, title: "Kirim brief desain", description: "Periksa jadwal, isi kebutuhan desain, lalu tunggu konfirmasi pesanan." },
+  { icon: SearchCheck, title: "Pantau pesanan", description: "Ikuti pembayaran, progres, revisi, dan pengiriman desain melalui portal." },
+];
 
 export default async function JasaDesainHomePage() {
   await connection();
-  const { summary, activity, testimonials, databaseReady } = await getPublicDashboardData();
-
-  const metrics = [
-    {
-      label: "Jenis layanan",
-      value: summary ? String(summary.active_service_count).padStart(2, "0") : "—",
-      note: "Layanan aktif",
-      icon: Layers3,
-    },
-    {
-      label: "Desainer tersedia",
-      value: summary ? String(summary.available_designer_count).padStart(2, "0") : "—",
-      note: "Profil publik dengan kapasitas",
-      icon: Palette,
-    },
-    {
-      label: "Proyek berjalan",
-      value: summary ? String(summary.active_public_project_count).padStart(2, "0") : "—",
-      note: "Proyek yang diizinkan tampil",
-      icon: BriefcaseBusiness,
-    },
-    {
-      label: "Slot berikutnya",
-      value: summary?.next_available_date ? formatPublicDate(summary.next_available_date) : "—",
-      note: "Berdasarkan kapasitas kalender",
-      icon: CalendarDays,
-    },
-  ];
+  const { summary, services, packages, testimonials, catalogError, pricesReady } = await getHomeData();
+  const nextDate = summary?.next_available_date;
+  const priceByService = new Map<string, number>();
+  for (const item of packages) {
+    if (item.price === null || item.price === undefined || String(item.price).trim() === "") continue;
+    const price = Number(item.price);
+    if (!Number.isFinite(price) || price < 0) continue;
+    priceByService.set(item.service_id, Math.min(priceByService.get(item.service_id) ?? Infinity, price));
+  }
+  const averageRating = testimonials.length
+    ? (testimonials.reduce((sum, item) => sum + Number(item.rating || 0), 0) / testimonials.length).toFixed(1)
+    : null;
 
   return (
     <div className={styles.page}>
-      <section className={styles.pageHeading}>
-        <div>
-          <span className={styles.kicker}>KIKI CREATOR · CREATIVE SERVICE</span>
-          <h1>Temukan layanan desain untuk idemu</h1>
-          <p>Pilih layanan, lihat paket, dan periksa jadwal sebelum mengirim brief desain.</p>
+      <section className={styles.hero}>
+        <div className={styles.heroCopy}>
+          <span className={styles.brand}>KIKI KREATOR · JASA DESAIN</span>
+          <h1 data-jd-type-exception>Desain yang tepat untuk kebutuhanmu.</h1>
+          <p>Mulai dari konten media sosial hingga identitas brand. Temukan paket desain yang sesuai dengan ide dan kebutuhanmu.</p>
+          <div className={styles.heroActions}>
+            <Link href="#layanan" className={styles.primaryButton}>Pilih layanan desain <ArrowRight size={17} /></Link>
+            <Link href="/jasa-desain/desain-custom" className={styles.customButton}>Desain custom <ArrowUpRight size={15} /></Link>
+          </div>
         </div>
-        <Link href="/jasa-desain/layanan" className={styles.primaryButton}>
-          Jelajahi layanan <ArrowRight size={16} />
-        </Link>
+
+        <div className={styles.schedule}>
+          <div className={styles.scheduleHeader}>
+            <span className={styles.scheduleIcon}><CalendarDays size={22} strokeWidth={1.8} /></span>
+            <div><strong>Jadwal pemesanan</strong><small>Ketersediaan pengerjaan</small></div>
+          </div>
+          <div className={styles.scheduleDate}>
+            <span>{nextDate ? "Slot berikutnya" : "Ketersediaan saat ini"}</span>
+            <strong>{nextDate ? formatPublicDate(nextDate) : summary ? "Belum ada slot" : "Jadwal belum termuat"}</strong>
+            <p>{nextDate ? "Periksa slot sesuai tanggal yang kamu inginkan." : "Periksa tanggal dan kapasitas sebelum memesan."}</p>
+          </div>
+          <Link href="/jasa-desain/kalender" className={styles.scheduleLink}>Lihat kalender <ArrowRight size={16} /></Link>
+        </div>
       </section>
 
-      <section className={styles.metricGrid} aria-label="Ringkasan layanan">
-        {metrics.map((metric) => {
-          const Icon = metric.icon;
-          return (
-            <article className={styles.metricCard} key={metric.label}>
-              <span className={styles.metricIcon}><Icon size={19} strokeWidth={1.9} /></span>
-              <span className={styles.metricLabel}>{metric.label}</span>
-              <strong className={styles.metricValue}>{metric.value}</strong>
-              <span className={styles.metricNote}>{metric.note}</span>
-            </article>
-          );
-        })}
-      </section>
-
-      {!databaseReady && (
-        <div className={styles.databaseNotice} role="status">
-          Data beranda belum dapat dimuat. Periksa koneksi database dan konfigurasi Jasa Desain.
-        </div>
-      )}
-
-      {activity.length > 0 && <section className={styles.activitySection}>
+      <section className={styles.servicesSection} id="layanan">
         <div className={styles.sectionHeading}>
           <div>
-            <span className={styles.kicker}>PROYEK DI KALENDER UMUM</span>
-            <h2>Aktivitas desain</h2>
+            <h2>Layanan desain</h2>
+            <p>Pilih kategori untuk melihat detail paket, harga, dan waktu pengerjaan.</p>
           </div>
-          <Link href="/jasa-desain/kalender" className={styles.textLink}>
-            Lihat kalender <ArrowRight size={15} />
-          </Link>
+          <Link href="/jasa-desain/layanan" className={styles.textLink}>Semua layanan <ArrowRight size={16} /></Link>
         </div>
+        {services.length > 0 ? (
+          <div className={styles.serviceGrid}>
+            {services.slice(0, 6).map((service) => {
+              const Icon = iconMap[service.icon_key as keyof typeof iconMap] ?? Sparkles;
+              const price = priceByService.get(service.id);
+              return (
+                <Link href={`/jasa-desain/layanan/${service.slug}`} className={styles.serviceCard} key={service.id}>
+                  <div className={styles.serviceTop}>
+                    <span className={styles.serviceIcon}><Icon size={22} strokeWidth={1.8} /></span>
+                    <ArrowUpRight size={18} className={styles.serviceArrow} />
+                  </div>
+                  <h3>{service.name}</h3>
+                  <p>{service.short_description}</p>
+                  <div className={styles.serviceBottom}>
+                    {price !== undefined ? (
+                      <><small>Mulai dari</small><strong>{formatIDR(price)}</strong></>
+                    ) : (
+                      <strong>{pricesReady ? "Penawaran khusus" : "Lihat paket & harga"}</strong>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        ) : (
+          <div className={styles.empty} role="status">
+            <p>{catalogError ? "Layanan belum dapat dimuat. Silakan coba kembali nanti." : "Belum ada layanan yang tersedia saat ini."}</p>
+            <Link href="/jasa-desain/layanan" className={styles.textLink}>Lihat katalog <ArrowRight size={15} /></Link>
+          </div>
+        )}
+      </section>
 
-        <div className={styles.activityList}>
-          {activity.map((item, index) => (
-            <article className={styles.activityCard} key={`${item.customer_name}-${item.start_date}-${index}`}>
-              <div className={styles.activityMain}>
-                <span className={styles.activityIndex}>{String(index + 1).padStart(2, "0")}</span>
-                <div className={styles.activityCopy}>
-                  <span className={`${styles.activityClient} ${clientToneClass(item.customer_name)}`}>{item.customer_name}</span>
-                  <h3>{item.service_name}</h3>
-                  <p>Desainer: <strong>{item.designer_name}</strong></p>
-                </div>
-              </div>
-              <div className={styles.activityMeta}>
-                <div>
-                  <span>Mulai</span>
-                  <strong>{formatPublicDate(item.start_date)}</strong>
-                </div>
-                <div>
-                  <span>Target selesai</span>
-                  <strong>{formatPublicDate(item.target_completion_date)}</strong>
-                </div>
-                <span className={`${styles.status} ${statusClass(item.status_label)}`}>{item.status_label}</span>
-              </div>
+      <section className={styles.orderSection}>
+        <div className={styles.sectionHeading}><h2>Cara memesan</h2></div>
+        <div className={styles.steps}>
+          {steps.map(({ icon: Icon, title, description }, index) => (
+            <article className={styles.step} key={title}>
+              <div className={styles.stepMark}><Icon size={20} strokeWidth={1.8} /><span aria-label={`Langkah ${index + 1}`}>{index + 1}</span></div>
+              <div><h3>{title}</h3><p>{description}</p></div>
             </article>
           ))}
         </div>
-      </section>}
-
-      <section className={styles.bottomLinks} aria-label="Akses cepat">
-        <Link href="/jasa-desain/layanan" className={styles.quickLink}>
-          <span className={styles.quickIcon}><Layers3 size={18} /></span>
-          <span><strong>Semua layanan</strong><small>Temukan jenis desain yang dibutuhkan</small></span>
-          <ArrowRight size={16} />
-        </Link>
-        <Link href="/jasa-desain/kalender" className={styles.quickLink}>
-          <span className={styles.quickIcon}><CalendarDays size={18} /></span>
-          <span><strong>Kalender umum</strong><small>Periksa kapasitas sebelum memesan</small></span>
-          <ArrowRight size={16} />
-        </Link>
+        <div className={styles.track}>
+          <div><strong>Sudah punya pesanan?</strong><p>Gunakan kode proyek untuk melihat perkembangan desainmu.</p></div>
+          <Link href="/jasa-desain/lacak" className={styles.textLink}>Lacak pesanan <ArrowRight size={16} /></Link>
+        </div>
       </section>
 
-      {testimonials.length > 0 && <section className="mt-12 border-t border-[#E5E7EB] pt-9">
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><span className={styles.kicker}>PENGALAMAN KONSUMEN</span><h2 className="mt-1 text-2xl font-bold text-[#17211A]">Apa kata klien kami</h2><p className="mt-1 text-sm text-[#64748B]">Ulasan dari klien yang telah menyetujui hasil preview desain.</p></div><Link href="/jasa-desain/testimoni" className={styles.textLink}>Lihat semua testimoni <ArrowRight size={15}/></Link></div>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {testimonials.map((item) => <article key={item.id} className="rounded-xl border border-[#E5E7EB] bg-white p-5">
-            <div className="flex items-center gap-1 text-[#B8860B]" aria-label={`Rating ${item.rating} dari 5`}>{Array.from({length:5},(_,i)=><span key={i}>{i < item.rating ? "★" : "☆"}</span>)}</div>
-            <p className="mt-3 text-sm leading-6 text-[#334155]">“{item.testimonial}”</p>
-            <div className="mt-4 border-t border-[#EEF1EE] pt-3"><strong className="text-xs text-[#17211A]">{item.customer_name}</strong><span className="mt-1 block text-[11px] text-[#64748B]">{[item.service_name_snapshot, item.customer_city].filter(Boolean).join(" · ")}</span></div>
-          </article>)}
-        </div>
-      </section>}
+      {testimonials.length > 0 && (
+        <section className={styles.reviewsSection}>
+          <div className={styles.sectionHeading}>
+            <div>
+              <h2>Apa kata klien kami</h2>
+              {averageRating && <div className={styles.reviewSummary}><RatingStars rating={Number(averageRating)} size={16} /><strong>{averageRating}/5</strong><span>· {testimonials.length.toLocaleString("id-ID")} ulasan</span></div>}
+            </div>
+            <Link href="/jasa-desain/testimoni" className={styles.textLink}>Semua testimoni <ArrowRight size={16} /></Link>
+          </div>
+          <TestimonialList items={testimonials.slice(0, 3)} />
+        </section>
+      )}
 
       <footer className={styles.footer}>
         <span>© {new Date().getFullYear()} Kiki Kreator</span>
